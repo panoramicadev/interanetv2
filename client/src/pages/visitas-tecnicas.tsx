@@ -1180,13 +1180,13 @@ export function VisitasTecnicasContent({ embedded = false }: { embedded?: boolea
     const dia = 24 * 60 * 60 * 1000;
     // SLA vencido: derivado a laboratorio, sin respuesta y con más de 3 días desde el envío.
     const slaVencido = lista.filter((r) => {
-      if (r.estado === 'cerrado' || !r.derivadoLaboratorio || r.fechaRespuestaLaboratorio) return false;
+      if (r.estado === 'cerrado' || r.estado === 'resuelto' || !r.derivadoLaboratorio || r.fechaRespuestaLaboratorio) return false;
       const desde = r.fechaEnvioLaboratorio || r.fechaRegistro;
       return !!desde && Math.floor((Date.now() - new Date(desde).getTime()) / dia) > 3;
     }).length;
     return {
       total: lista.length,
-      abiertos: lista.filter((r) => r.estado !== 'cerrado').length,
+      abiertos: lista.filter((r) => r.estado !== 'cerrado' && r.estado !== 'resuelto').length, // 'resuelto' = Cerrado (nov-2026)
       enLaboratorio: lista.filter((r) => r.estado === 'en_laboratorio').length,
       slaVencido,
     };

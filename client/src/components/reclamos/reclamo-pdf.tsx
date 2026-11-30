@@ -114,7 +114,7 @@ function ReclamoPdf({ r, etiquetas }: { r: ReclamoPdfDatos; etiquetas: Etiquetas
         {informe ? (
           <View style={estilos.seccion}>
             <Text style={estilos.seccionTitulo}>Resolución</Text>
-            {r.resolucionUsuarioName ? <Fila etiqueta="Resuelto por" valor={r.resolucionUsuarioName} /> : null}
+            {r.resolucionUsuarioName ? <Fila etiqueta="Cerrado por" valor={r.resolucionUsuarioName} /> : null}
             {r.fechaCierre ? <Fila etiqueta="Cierre" valor={fecha(r.fechaCierre)} /> : null}
             <Text style={estilos.parrafo}>{informe}</Text>
           </View>

@@ -169,17 +169,19 @@ const ESTADO_LABELS: Record<string, { label: string; color: string; icon: any }>
     color: CHIP_EN_PROCESO,
     icon: Factory
   },
-  'resuelto': {
-    label: 'Resuelto',
-    color: 'text-emerald-700 ring-emerald-200 dark:text-emerald-300 dark:ring-emerald-900',
-    icon: CheckCircle2
-  },
   'cerrado': {
     label: 'Cerrado',
     color: 'bg-[#0a0a0a] text-white ring-[#0a0a0a] dark:bg-slate-100 dark:text-slate-900 dark:ring-slate-100',
     icon: CheckCheck
   },
 };
+
+/**
+ * Resuelto y Cerrado son lo mismo (nov-2026): el reclamo queda cerrado al registrar la
+ * solución. Los que se guardaron como 'resuelto' antes del cambio se muestran como Cerrado.
+ */
+const estadoVisible = (estado?: string | null) => (estado === 'resuelto' ? 'cerrado' : estado || '');
+const estaCerrado = (estado?: string | null) => estadoVisible(estado) === 'cerrado';
 
 /** Chip de gravedad: punto de color + nombre. `sobreOscuro` para el encabezado negro del detalle. */
 function GravedadChip({ gravedad, sobreOscuro = false, testId }: { gravedad: string; sobreOscuro?: boolean; testId?: string }) {
@@ -202,7 +204,7 @@ function GravedadChip({ gravedad, sobreOscuro = false, testId }: { gravedad: str
 
 /** Chip de estado: MAYÚSCULAS con ícono, como el EstadoChip de Rendición de Gastos. */
 function EstadoReclamoChip({ estado, conIcono = true, sobreOscuro = false, testId }: { estado: string; conIcono?: boolean; sobreOscuro?: boolean; testId?: string }) {
-  const e = ESTADO_LABELS[estado];
+  const e = ESTADO_LABELS[estadoVisible(estado)];
   if (!e) return null;
   const Icono = e.icon;
   return (
@@ -251,7 +253,7 @@ function coincideBusqueda(reclamo: ReclamoGeneral, termino: string): boolean {
     .some((campo) => (campo || "").toLowerCase().includes(t));
 }
 
-type FiltroTarjeta = 'abiertos' | 'mensajes' | 'laboratorio' | 'sla' | 'resueltos' | null;
+type FiltroTarjeta = 'abiertos' | 'mensajes' | 'laboratorio' | 'sla' | 'cerrados' | null;
 
 // Marca de la tarjeta de arriba que está filtrando la lista.
 const TARJETA_ACTIVA = "ring-2 ring-[#fd6301] ring-offset-2 dark:ring-offset-slate-950";
@@ -1240,7 +1242,6 @@ export default function ReclamosGeneralesPage() {
     // Quien ve las tarjetas filtra con ellas; el resto conserva estas pestañas.
     if (!muestraTarjetas) {
       tabs.push(
-        { value: 'resueltos', label: 'Resueltos', icon: CheckCircle2 },
         { value: 'cerrados', label: 'Cerrados', icon: XCircle }
       );
     }
@@ -1282,11 +1283,8 @@ export default function ReclamosGeneralesPage() {
         }
         return [];
       
-      case 'resueltos':
-        return reclamos.filter(r => r.estado === 'resuelto');
-      
       case 'cerrados':
-        return reclamos.filter(r => r.estado === 'cerrado');
+        return reclamos.filter(r => estaCerrado(r.estado));
       
       default:
         return reclamos;
@@ -1321,11 +1319,8 @@ export default function ReclamosGeneralesPage() {
           }
           return [];
         
-        case 'resueltos':
-          return reclamos.filter(r => r.estado === 'resuelto');
-        
         case 'cerrados':
-          return reclamos.filter(r => r.estado === 'cerrado');
+          return reclamos.filter(r => estaCerrado(r.estado));
         
         default:
           return reclamos;
@@ -1334,7 +1329,7 @@ export default function ReclamosGeneralesPage() {
 
     return filterBySpecificTab(reclamos.filter(reclamo => {
       const matchesSearch = coincideBusqueda(reclamo, searchTerm);
-      const matchesEstado = filterEstado === 'all' || reclamo.estado === filterEstado;
+      const matchesEstado = filterEstado === 'all' || estadoVisible(reclamo.estado) === filterEstado;
       const matchesGravedad = filterGravedad === 'all' || reclamo.gravedad === filterGravedad;
       return matchesSearch && matchesEstado && matchesGravedad;
     }), tabValue).length;
@@ -1348,7 +1343,7 @@ export default function ReclamosGeneralesPage() {
   };
 
   const getSLAStatus = (reclamo: ReclamoGeneral) => {
-    if (reclamo.estado === 'cerrado') return null;
+    if (estaCerrado(reclamo.estado)) return null;
     
     if (reclamo.derivadoLaboratorio && !reclamo.fechaRespuestaLaboratorio) {
       const envioDate = reclamo.fechaEnvioLaboratorio || reclamo.fechaRegistro;
@@ -1367,15 +1362,15 @@ export default function ReclamosGeneralesPage() {
   const coincideTarjeta = (reclamo: ReclamoGeneral) => {
     switch (filtroTarjeta) {
       case 'abiertos':
-        return reclamo.estado !== 'cerrado';
+        return !estaCerrado(reclamo.estado);
       case 'mensajes':
         return (mensajesSinLeer[reclamo.id] ?? 0) > 0;
       case 'laboratorio':
         return reclamo.estado === 'en_laboratorio';
       case 'sla':
         return getSLAStatus(reclamo)?.type === 'danger';
-      case 'resueltos':
-        return reclamo.estado === 'resuelto';
+      case 'cerrados':
+        return estaCerrado(reclamo.estado);
       default:
         return true;
     }
@@ -1428,7 +1423,7 @@ export default function ReclamosGeneralesPage() {
 
     // Apply search and other filters
     const matchesSearch = coincideBusqueda(reclamo, searchTerm);
-    const matchesEstado = filterEstado === 'all' || reclamo.estado === filterEstado;
+    const matchesEstado = filterEstado === 'all' || estadoVisible(reclamo.estado) === filterEstado;
     const matchesGravedad = filterGravedad === 'all' || reclamo.gravedad === filterGravedad;
 
     return tabFiltered && coincideTarjeta(reclamo) && matchesSearch && matchesEstado && matchesGravedad;
@@ -1506,7 +1501,7 @@ export default function ReclamosGeneralesPage() {
       const datos = await res.json();
       const { descargarReclamoPdf } = await import("@/components/reclamos/reclamo-pdf");
       await descargarReclamoPdf(datos, {
-        estado: (v) => (v && ESTADO_LABELS[v]?.label) || v || '—',
+        estado: (v) => (v && ESTADO_LABELS[estadoVisible(v)]?.label) || v || '—',
         gravedad: (v) => GRAVEDAD_OPTIONS.find((g) => g.value === v)?.label || v || '—',
         motivo: (v) => MOTIVO_OPTIONS.find((m) => m.value === v)?.label || v || null,
       });
@@ -1550,7 +1545,7 @@ export default function ReclamosGeneralesPage() {
             <TarjetaKpi titulo="Total Reclamos" valor={String(reclamosDelPeriodo.length)} icono={FileText} testId="kpi-reclamos-total" centrado
               onClick={() => elegirTarjeta(null)}
               className={filtroTarjeta === null && filterTab === 'todos' ? TARJETA_ACTIVA : ''} />
-            <TarjetaKpi titulo="Abiertos" valor={String(reclamosDelPeriodo.filter(r => r.estado !== 'cerrado').length)} icono={Clock} testId="kpi-reclamos-abiertos" centrado
+            <TarjetaKpi titulo="Abiertos" valor={String(reclamosDelPeriodo.filter(r => !estaCerrado(r.estado)).length)} icono={Clock} testId="kpi-reclamos-abiertos" centrado
               onClick={() => elegirTarjeta('abiertos')}
               className={filtroTarjeta === 'abiertos' ? TARJETA_ACTIVA : ''} />
             {/* Mensajes de la conversación que la persona todavía no abre, en los
@@ -1565,10 +1560,10 @@ export default function ReclamosGeneralesPage() {
             <TarjetaKpi titulo="SLA Vencido" valor={String(reclamosDelPeriodo.filter(r => getSLAStatus(r)?.type === 'danger').length)} icono={AlertCircle} testId="kpi-reclamos-sla" centrado
               onClick={() => elegirTarjeta('sla')}
               className={filtroTarjeta === 'sla' ? TARJETA_ACTIVA : ''} />
-            {/* Resueltos: ya tienen solución y esperan el cierre (siguen contando en "Abiertos"). */}
-            <TarjetaKpi titulo="Resueltos" valor={String(reclamosDelPeriodo.filter(r => r.estado === 'resuelto').length)} icono={CheckCircle2} testId="kpi-reclamos-resueltos" centrado
-              onClick={() => elegirTarjeta('resueltos')}
-              className={filtroTarjeta === 'resueltos' ? TARJETA_ACTIVA : ''} />
+            {/* Cerrados: ya tienen solución (Resuelto y Cerrado son lo mismo desde nov-2026). */}
+            <TarjetaKpi titulo="Cerrados" valor={String(reclamosDelPeriodo.filter(r => estaCerrado(r.estado)).length)} icono={CheckCircle2} testId="kpi-reclamos-cerrados" centrado
+              onClick={() => elegirTarjeta('cerrados')}
+              className={filtroTarjeta === 'cerrados' ? TARJETA_ACTIVA : ''} />
           </div>
         )}
 
@@ -2341,7 +2336,7 @@ export default function ReclamosGeneralesPage() {
                 {/* Editar y Cerrar viven acá, con el reclamo abierto (pedido oct-2026): en el
                     listado solo quedan Descargar y las acciones de cada área. */}
                 {((user?.role === 'tecnico_obra' && reclamoDetails.estado === 'registrado') ||
-                  (reclamoDetails.estado !== 'cerrado' && ROLES_CIERRAN_RECLAMO.includes(user?.role || ''))) && (
+                  (!estaCerrado(reclamoDetails.estado) && ROLES_CIERRAN_RECLAMO.includes(user?.role || ''))) && (
                   <div className="mt-3 flex gap-2">
                     {user?.role === 'tecnico_obra' && reclamoDetails.estado === 'registrado' && (
                       <Button
@@ -2372,7 +2367,7 @@ export default function ReclamosGeneralesPage() {
                         Editar
                       </Button>
                     )}
-                    {reclamoDetails.estado !== 'cerrado' && ROLES_CIERRAN_RECLAMO.includes(user?.role || '') && (
+                    {!estaCerrado(reclamoDetails.estado) && ROLES_CIERRAN_RECLAMO.includes(user?.role || '') && (
                       <Button
                         size="sm"
                         onClick={() => setShowCerrarModal(true)}
@@ -2415,8 +2410,8 @@ export default function ReclamosGeneralesPage() {
               {/* ── Body ── */}
               <div className="px-5 py-4 space-y-4">
 
-                {/* Resolución banner (when resuelto/cerrado) */}
-                {(reclamoDetails.estado === 'resuelto' || reclamoDetails.estado === 'cerrado') && 
+                {/* Resolución banner (reclamo cerrado) */}
+                {estaCerrado(reclamoDetails.estado) && 
                  (reclamoDetails.informeLaboratorio || reclamoDetails.resolucionDescripcion) && (
                   <div className="rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/50 p-3.5">
                     <div className="flex items-center gap-2 mb-2">
@@ -2557,10 +2552,10 @@ export default function ReclamosGeneralesPage() {
                           >
                             <div className="absolute -left-[5px] top-3 w-2 h-2 rounded-full bg-slate-300 dark:bg-slate-600 border-2 border-white dark:border-slate-900" />
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              {entry.estadoAnterior && (
+                              {entry.estadoAnterior && estadoVisible(entry.estadoAnterior) !== estadoVisible(entry.estadoNuevo) && (
                                 <>
                                   <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                                    {ESTADO_LABELS[entry.estadoAnterior]?.label}
+                                    {ESTADO_LABELS[estadoVisible(entry.estadoAnterior)]?.label}
                                   </Badge>
                                   <span className="text-[10px] text-slate-400">→</span>
                                 </>

@@ -19567,7 +19567,7 @@ export class DatabaseStorage implements IStorage {
       .from(reclamosGenerales)
       .where(
         and(
-          eq(reclamosGenerales.estado, 'resuelto'),
+          inArray(reclamosGenerales.estado, ['resuelto', 'cerrado']),
           sql`${reclamosGenerales.updatedAt} >= ${hace24Horas}`
         )
       );
@@ -19594,7 +19594,7 @@ export class DatabaseStorage implements IStorage {
       .from(reclamosGenerales)
       .where(
         and(
-          eq(reclamosGenerales.estado, 'resuelto'),
+          inArray(reclamosGenerales.estado, ['resuelto', 'cerrado']),
           sql`${reclamosGenerales.updatedAt} >= ${hace24Horas}`
         )
       )
@@ -20052,7 +20052,9 @@ export class DatabaseStorage implements IStorage {
         informeLaboratorio: informe,
         categoriaResponsable,
         fechaRespuestaLaboratorio: new Date(),
-        estado: 'resuelto', // Cambiar estado a resuelto
+        // Resuelto y Cerrado son lo mismo (nov-2026): con la solución el reclamo queda cerrado.
+        estado: 'cerrado',
+        fechaCierre: new Date(),
         updatedAt: new Date(),
       })
       .where(and(
@@ -20096,7 +20098,7 @@ export class DatabaseStorage implements IStorage {
     await this.createReclamoGeneralHistorial({
       reclamoId: id,
       estadoAnterior: reclamoAnterior.estado,
-      estadoNuevo: 'resuelto',
+      estadoNuevo: 'cerrado',
       userId,
       userName,
       notas: `Resolución de laboratorio agregada${evidenceText}. Reclamo finalizado.`,
@@ -20111,8 +20113,8 @@ export class DatabaseStorage implements IStorage {
         this.createNotification({
           userId: updated.tecnicoId,
           type: 'reclamo_resuelto',
-          title: 'Reclamo Resuelto',
-          message: `El reclamo N° ${updated.numeroTrazabilidad} del cliente "${updated.clientName}" ha sido resuelto por el laboratorio.`,
+          title: 'Reclamo Cerrado',
+          message: `El reclamo N° ${updated.numeroTrazabilidad} del cliente "${updated.clientName}" fue cerrado por el laboratorio.`,
           relatedReclamoId: updated.id,
           read: false,
         })
@@ -20125,8 +20127,8 @@ export class DatabaseStorage implements IStorage {
         this.createNotification({
           userId: updated.vendedorId,
           type: 'reclamo_resuelto',
-          title: 'Reclamo Resuelto',
-          message: `El reclamo N° ${updated.numeroTrazabilidad} del cliente "${updated.clientName}" ha sido resuelto por el laboratorio.`,
+          title: 'Reclamo Cerrado',
+          message: `El reclamo N° ${updated.numeroTrazabilidad} del cliente "${updated.clientName}" fue cerrado por el laboratorio.`,
           relatedReclamoId: updated.id,
           read: false,
         })
@@ -20208,7 +20210,9 @@ export class DatabaseStorage implements IStorage {
         resolucionUsuarioId: userId,
         resolucionUsuarioName: userName,
         fechaResolucion: new Date(),
-        estado: 'resuelto',
+        // Resuelto y Cerrado son lo mismo (nov-2026): con la solución el reclamo queda cerrado.
+        estado: 'cerrado',
+        fechaCierre: new Date(),
         updatedAt: new Date(),
       })
       .where(and(
@@ -20252,7 +20256,7 @@ export class DatabaseStorage implements IStorage {
     await this.createReclamoGeneralHistorial({
       reclamoId: id,
       estadoAnterior: reclamo.estado,
-      estadoNuevo: 'resuelto',
+      estadoNuevo: 'cerrado',
       userId,
       userName,
       notas: `Resolución agregada por ${areaUsuario}${evidenceText}. Reclamo finalizado.`,
@@ -20267,8 +20271,8 @@ export class DatabaseStorage implements IStorage {
         this.createNotification({
           userId: updated.tecnicoId,
           type: 'reclamo_resuelto',
-          title: 'Reclamo Resuelto',
-          message: `El reclamo N° ${updated.numeroTrazabilidad} del cliente "${updated.clientName}" ha sido resuelto por el área ${areaUsuario}.`,
+          title: 'Reclamo Cerrado',
+          message: `El reclamo N° ${updated.numeroTrazabilidad} del cliente "${updated.clientName}" fue cerrado por el área ${areaUsuario}.`,
           relatedReclamoId: updated.id,
           read: false,
         })
@@ -20281,8 +20285,8 @@ export class DatabaseStorage implements IStorage {
         this.createNotification({
           userId: updated.vendedorId,
           type: 'reclamo_resuelto',
-          title: 'Reclamo Resuelto',
-          message: `El reclamo N° ${updated.numeroTrazabilidad} del cliente "${updated.clientName}" ha sido resuelto por el área ${areaUsuario}.`,
+          title: 'Reclamo Cerrado',
+          message: `El reclamo N° ${updated.numeroTrazabilidad} del cliente "${updated.clientName}" fue cerrado por el área ${areaUsuario}.`,
           relatedReclamoId: updated.id,
           read: false,
         })

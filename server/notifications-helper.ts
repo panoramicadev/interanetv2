@@ -179,8 +179,8 @@ export async function notifyReclamoAsignado(reclamoId: string, areaResponsable: 
 export async function notifyReclamoResuelto(reclamoId: string, motivo: string, areaResponsable: string) {
   await createAutoNotification({
     targetType: 'general',
-    title: '✅ Reclamo Resuelto',
-    message: `Reclamo de ${motivo} ha sido resuelto por ${areaResponsable}`,
+    title: '✅ Reclamo Cerrado',
+    message: `Reclamo de ${motivo} fue cerrado por ${areaResponsable}`,
     priority: 'media',
     actionUrl: `/reclamos-generales`,
     createdByName: 'Sistema - Resolución',
