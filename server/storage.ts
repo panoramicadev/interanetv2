@@ -19425,7 +19425,7 @@ export class DatabaseStorage implements IStorage {
         userId: user.id,
         type: 'reclamo_nuevo',
         title: 'Nuevo Reclamo Registrado',
-        message: `Nuevo reclamo N° ${newReclamo.numeroTrazabilidad} del cliente "${newReclamo.clientName}" (${newReclamo.gravedad})`,
+        message: `Nuevo reclamo N° ${newReclamo.numeroTrazabilidad} del cliente "${newReclamo.clientName}"`,
         relatedReclamoId: newReclamo.id,
         read: false,
       })

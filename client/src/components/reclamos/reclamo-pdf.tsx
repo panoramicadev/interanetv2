@@ -19,7 +19,6 @@ export interface ReclamoPdfDatos {
   lote?: string | null;
   motivo?: string | null;
   description?: string | null;
-  gravedad?: string | null;
   estado?: string | null;
   vendedorName?: string | null;
   tecnicoName?: string | null;
@@ -72,7 +71,7 @@ function ReclamoPdf({ r, etiquetas }: { r: ReclamoPdfDatos; etiquetas: Etiquetas
           <Text style={estilos.marca}>PINTURAS PANORÁMICA</Text>
           <Text style={estilos.titulo}>Reclamo de Cliente{r.numeroTrazabilidad ? ` N° ${r.numeroTrazabilidad}` : ""}</Text>
           <Text style={estilos.subtitulo}>
-            Registrado el {fecha(r.fechaRegistro)} · Estado: {etiquetas.estado(r.estado)} · Gravedad: {etiquetas.gravedad(r.gravedad)}
+            Registrado el {fecha(r.fechaRegistro)} · Estado: {etiquetas.estado(r.estado)}
           </Text>
         </View>
 
@@ -141,7 +140,6 @@ function ReclamoPdf({ r, etiquetas }: { r: ReclamoPdfDatos; etiquetas: Etiquetas
 
 export interface Etiquetas {
   estado: (v?: string | null) => string;
-  gravedad: (v?: string | null) => string;
   motivo: (v?: string | null) => string | null;
 }
 
