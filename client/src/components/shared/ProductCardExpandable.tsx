@@ -26,13 +26,12 @@ import {
   Minus,
   ShoppingCart,
   Check,
-  ArrowUpRight,
 } from 'lucide-react';
 import { QuoteContext } from '@/contexts/QuoteContext';
 import { VENTA_POR_UNIDAD, VENTA_POR_UNIDAD_COTIZADOR_WEB } from '@shared/venta-por-unidad';
 import { imagenLiviana } from '@/lib/imagen-liviana';
 import { ColorSwatch } from '@/components/shared/ColorSwatch';
-import { urlProducto } from '@/lib/slug-producto';
+import { imagenDeColor, colorDeCatalogo } from '@/components/shared/imagen-color';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -392,16 +391,6 @@ export default function ProductCardExpandable(props: ProductCardExpandableProps)
                     <Info className="w-3 h-3" /> Detalles
                   </button>
                 ) : null}
-                {isCotizador && (
-                  <a
-                    href={urlProducto(product.genericName)}
-                    onClick={e => e.stopPropagation()}
-                    className="inline-flex items-center gap-1 whitespace-nowrap flex-shrink-0 text-[10px] font-semibold text-[#fd6301] bg-orange-50 hover:bg-[#fd6301] hover:text-white px-2.5 py-1 rounded-lg transition-all"
-                    data-testid="card-ver-producto"
-                  >
-                    Ver producto <ArrowUpRight className="w-3 h-3" />
-                  </a>
-                )}
                 <ChevronRight className="h-4 w-4 text-gray-300" />
               </div>
             </div>
@@ -572,7 +561,24 @@ export default function ProductCardExpandable(props: ProductCardExpandableProps)
                       {/* Color info */}
                       <div className="flex items-center gap-3 min-w-0 flex-1">
                         <div className="w-10 h-10 rounded-full bg-gray-50 border border-gray-200 shadow-inner flex-shrink-0 overflow-hidden relative">
-                          {variant.swatch?.hex ? (
+                          {imagenDeColor(product.genericName, variant.color) ? (
+                            // Muestra real del color (por ahora, las maderas del Stain)
+                            <img
+                              src={imagenDeColor(product.genericName, variant.color)!}
+                              alt={variant.color}
+                              title={variant.color}
+                              loading="lazy"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : colorDeCatalogo(product.genericName, variant.color) ? (
+                            // Color liso del catálogo impreso, con el brillo de su ficha
+                            <ColorSwatch
+                              hex={colorDeCatalogo(product.genericName, variant.color)!.hex}
+                              acabado={colorDeCatalogo(product.genericName, variant.color)!.acabado}
+                              className="w-full h-full"
+                              title={variant.color}
+                            />
+                          ) : variant.swatch?.hex ? (
                             // Color elegido en la pantonera, con su brillo
                             <ColorSwatch
                               hex={variant.swatch.hex}
@@ -805,18 +811,6 @@ export default function ProductCardExpandable(props: ProductCardExpandableProps)
                   <Info className="h-4 w-4" />
                   <span className="hidden sm:inline">Ver Detalles</span>
                 </button>
-              )}
-
-              {isCotizador && (
-                <a
-                  href={urlProducto(product.genericName)}
-                  onClick={e => e.stopPropagation()}
-                  className="h-11 px-3 sm:px-4 rounded-xl border-2 border-slate-200 text-slate-600 hover:border-[#fd6301] hover:text-[#fd6301] transition-all duration-300 font-bold text-sm flex items-center gap-2"
-                  aria-label="Ver página del producto"
-                >
-                  <ArrowUpRight className="h-4 w-4" />
-                  <span className="hidden sm:inline">Ver producto</span>
-                </a>
               )}
 
               <button

@@ -8,6 +8,8 @@ import { Plus, Check, Minus, ShoppingCart, Box, Palette } from 'lucide-react';
 import { useQuote } from '@/contexts/QuoteContext';
 import { VENTA_POR_UNIDAD_COTIZADOR_WEB } from '@shared/venta-por-unidad';
 import { imagenLiviana } from '@/lib/imagen-liviana';
+import { imagenDeColor, colorDeCatalogo } from '@/components/shared/imagen-color';
+import { ColorSwatch } from '@/components/shared/ColorSwatch';
 
 export interface Variant {
   sku: string;
@@ -101,7 +103,7 @@ export function useSeleccionCotizador(product: ProductData | null) {
 
   const hasItemsToAdd = Object.values(quantities).some(q => q > 0);
 
-  return { formatsList, activeFormat, setActiveFormat, variantsForFormat, quantities, updateQty, setQty, addToQuote, addAll, hasItemsToAdd, isItemInQuote };
+  return { productName: product?.genericName, formatsList, activeFormat, setActiveFormat, variantsForFormat, quantities, updateQty, setQty, addToQuote, addAll, hasItemsToAdd, isItemInQuote };
 }
 
 type Seleccion = ReturnType<typeof useSeleccionCotizador>;
@@ -112,7 +114,7 @@ export function SelectorVariantes({ sel, onAdded, onPreview }: {
   /** Al pasar por un color se muestra su imagen en la vitrina; sin argumento, vuelve a la del producto. */
   onPreview?: (imageUrl?: string) => void;
 }) {
-  const { formatsList, activeFormat, setActiveFormat, variantsForFormat, quantities, updateQty, setQty, addToQuote, isItemInQuote } = sel;
+  const { productName, formatsList, activeFormat, setActiveFormat, variantsForFormat, quantities, updateQty, setQty, addToQuote, isItemInQuote } = sel;
 
   return (
     <>
@@ -163,7 +165,16 @@ export function SelectorVariantes({ sel, onAdded, onPreview }: {
                 }`}
               >
                 <div className="w-11 h-11 rounded-full bg-gray-50 ring-2 ring-white shadow-md flex-shrink-0 overflow-hidden transition-transform duration-300 group-hover/fila:scale-110 group-hover/fila:rotate-6">
-                  {variant.imageUrl ? (
+                  {imagenDeColor(productName, variant.color) ? (
+                    <img src={imagenDeColor(productName, variant.color)!} alt={variant.color} className="w-full h-full object-cover" />
+                  ) : colorDeCatalogo(productName, variant.color) ? (
+                    <ColorSwatch
+                      hex={colorDeCatalogo(productName, variant.color)!.hex}
+                      acabado={colorDeCatalogo(productName, variant.color)!.acabado}
+                      className="w-full h-full"
+                      title={variant.color}
+                    />
+                  ) : variant.imageUrl ? (
                     <img src={imagenLiviana(variant.imageUrl, 80)} alt={variant.color} className="w-full h-full object-cover" />
                   ) : (
                     <div className="w-full h-full bg-gray-200" />

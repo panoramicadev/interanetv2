@@ -124,7 +124,9 @@ export async function getPublicCatalog(options?: { search?: string; category?: s
         usos: row.usos || null,
         presentacion: row.presentacion || null,
         imageUrl: null,
-        imageUrlPriority: 0,
+        // Parte bajo cualquier puntaje: un 1/4 de galón resta (-4) y, si es el
+        // único formato con foto, igual tiene que quedar como imagen principal.
+        imageUrlPriority: -Infinity,
         colors: new Map(),
       });
     }

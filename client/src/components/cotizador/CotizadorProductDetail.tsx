@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
 import { X, ChevronRight, ArrowUpRight } from 'lucide-react';
 import CotizadorVitrina from './CotizadorVitrina';
 import { urlProducto } from '@/lib/slug-producto';
-import { useSeleccionCotizador, SelectorVariantes, BotonAgregarCotizacion, type ProductData } from './CotizadorSelector';
+import type { ProductData } from './CotizadorSelector';
 
 interface Props {
   product: ProductData | null;
@@ -11,18 +10,10 @@ interface Props {
   onOpenQuotePanel?: () => void;
 }
 
-export default function CotizadorProductDetail({ product, open, onClose, onOpenQuotePanel }: Props) {
-  const sel = useSeleccionCotizador(product);
-  const [vistaPrevia, setVistaPrevia] = useState<string | undefined>();
-  useEffect(() => setVistaPrevia(undefined), [product?.genericName]);
-
+// onOpenQuotePanel queda en Props porque la página lo sigue pasando; el detalle
+// ya no agrega a la cotización, así que no lo usa.
+export default function CotizadorProductDetail({ product, open, onClose }: Props) {
   if (!open || !product) return null;
-
-  const closeAndOpenPanel = () => {
-    if (!onOpenQuotePanel) return;
-    onClose();
-    setTimeout(() => onOpenQuotePanel(), 200);
-  };
 
   return (
     <div className="fixed inset-0 z-[60]" onClick={onClose}>
@@ -40,7 +31,7 @@ export default function CotizadorProductDetail({ product, open, onClose, onOpenQ
 
         {/* ═══ LEFT: Image ═══ */}
         <CotizadorVitrina
-          imageUrl={vistaPrevia || product.imageUrl}
+          imageUrl={product.imageUrl}
           alt={product.genericName}
           ancho={840}
           className="w-full sm:w-[42%] min-h-[260px] sm:min-h-[520px] flex-shrink-0"
@@ -98,12 +89,8 @@ export default function CotizadorProductDetail({ product, open, onClose, onOpenQ
               </div>
             )}
 
-            <SelectorVariantes sel={sel} onAdded={closeAndOpenPanel} onPreview={setVistaPrevia} />
-          </div>
-
-          {/* Sticky action footer */}
-          <div className="sticky bottom-0 z-10 px-5 py-3 sm:px-6 sm:py-4 border-t border-gray-100 bg-white flex-shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-4">
-            <BotonAgregarCotizacion sel={sel} onAdded={closeAndOpenPanel} />
+            {/* Solo información del producto: los formatos, colores y cantidades
+                se eligen en la tarjeta del catálogo o en la página del producto. */}
           </div>
         </div>
       </div>

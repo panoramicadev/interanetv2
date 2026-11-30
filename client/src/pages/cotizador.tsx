@@ -22,7 +22,7 @@ import { rutaCatalogo } from '@/lib/slug-producto';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import {
   Search, X, FileText, ChevronDown, Check, Grid3X3,
-  Tag, Package, ClipboardCheck, CircleDollarSign, Truck, ShieldCheck,
+  Package, CircleDollarSign, Truck, ShieldCheck, Volume2, VolumeX,
 } from 'lucide-react';
 
 interface TopbarConfig {
@@ -31,21 +31,6 @@ interface TopbarConfig {
   address?: { value: string; visible: boolean };
   customText?: { value: string; visible: boolean };
 }
-
-/** Colores de las etiquetas que define el administrador (los mismos de la tienda). */
-const TAG_UI_COLORS: Record<string, { bg: string; text: string; activeBg: string; activeText: string }> = {
-  green: { bg: 'bg-emerald-50 border-emerald-200', text: 'text-emerald-700', activeBg: 'bg-emerald-500 border-emerald-500', activeText: 'text-white' },
-  blue: { bg: 'bg-blue-50 border-blue-200', text: 'text-blue-700', activeBg: 'bg-blue-500 border-blue-500', activeText: 'text-white' },
-  amber: { bg: 'bg-amber-50 border-amber-200', text: 'text-amber-700', activeBg: 'bg-amber-500 border-amber-500', activeText: 'text-white' },
-  red: { bg: 'bg-rose-50 border-rose-200', text: 'text-rose-700', activeBg: 'bg-rose-500 border-rose-500', activeText: 'text-white' },
-  purple: { bg: 'bg-violet-50 border-violet-200', text: 'text-violet-700', activeBg: 'bg-violet-500 border-violet-500', activeText: 'text-white' },
-  pink: { bg: 'bg-pink-50 border-pink-200', text: 'text-pink-700', activeBg: 'bg-pink-500 border-pink-500', activeText: 'text-white' },
-  cyan: { bg: 'bg-cyan-50 border-cyan-200', text: 'text-cyan-700', activeBg: 'bg-cyan-500 border-cyan-500', activeText: 'text-white' },
-  orange: { bg: 'bg-orange-50 border-orange-200', text: 'text-orange-700', activeBg: 'bg-orange-500 border-orange-500', activeText: 'text-white' },
-  indigo: { bg: 'bg-indigo-50 border-indigo-200', text: 'text-indigo-700', activeBg: 'bg-indigo-500 border-indigo-500', activeText: 'text-white' },
-  teal: { bg: 'bg-teal-50 border-teal-200', text: 'text-teal-700', activeBg: 'bg-teal-500 border-teal-500', activeText: 'text-white' },
-};
-const TAG_GRIS = { bg: 'bg-gray-50 border-gray-200', text: 'text-gray-700', activeBg: 'bg-gray-600 border-gray-600', activeText: 'text-white' };
 
 async function leer<T>(url: string): Promise<T> {
   const res = await fetch(url);
@@ -60,16 +45,254 @@ const VENTAJAS = [
   { Icono: ShieldCheck, texto: 'Sin registro necesario' },
 ];
 
+// Videos de Panorámica (YouTube): parten solos, sin sonido, uno tras otro y vuelven a
+// empezar, sin controles. Se muestran ENTEROS (traen textos que no se pueden cortar).
+const VIDEOS_BANNER = ['2DGhws22k58', 'h_IrS_InNNk', 'e291J3QGYD4', 'VPH8iH0nSRg'];
+
+const ORIGEN_VIDEO = 'https://www.youtube-nocookie.com';
+
+const PARAMS_VIDEO = {
+  enablejsapi: '1',
+  mute: '1',
+  controls: '0',
+  disablekb: '1',
+  modestbranding: '1',
+  playsinline: '1',
+  rel: '0',
+  iv_load_policy: '3',
+  cc_load_policy: '0',
+};
+
+/**
+ * Dos reproductores que se turnan, para que el paso de un video al otro sea directo:
+ * mientras uno se ve, el otro deja el siguiente video cargado y escondido. 2,5 s antes
+ * de que termine el que se ve, parte el otro y, apenas corre, se cruzan. Ninguno se
+ * pausa ni llega al final, porque YouTube pone su título, sus botones, "Más videos" y
+ * su logo encima en esos casos. (Al partir cada video YouTube igual muestra su título
+ * unos segundos: eso no se puede apagar.)
+ * Todo por el canal de mensajes del reproductor (enablejsapi), sin scripts extra.
+ */
+function VideoDeFondo() {
+  const refA = useRef<HTMLIFrameElement>(null);
+  const refB = useRef<HTMLIFrameElement>(null);
+  const [activo, setActivo] = useState(0); // cuál de los dos se ve
+  // El que sale se queda entero DEBAJO mientras aparece el que entra: si los dos se
+  // desvanecieran a la vez, por un instante se vería lo que hay detrás.
+  const [saliendo, setSaliendo] = useState<number | null>(null);
+  const [listo, setListo] = useState(false); // el primer video ya está corriendo
+  const [sinPortada, setSinPortada] = useState(false);
+  // Los navegadores no dejan partir un video con sonido: arranca mudo y la persona
+  // activa la música con el botón. Solo suena el que se ve; el escondido va siempre mudo.
+  const [conSonido, setConSonido] = useState(false);
+  const alternarSonidoRef = useRef<(activar: boolean) => void>(() => {});
+
+  useEffect(() => {
+    const refs = [refA, refB];
+    const total = VIDEOS_BANNER.length;
+    const nuevo = (video: number) => ({ video, dur: 0, t: 0, reproduciendo: false });
+    const estado = [nuevo(0), nuevo(1 % total)];
+    let visible = 0;
+    let cambiando = false;
+    let sonido = false;
+    let reintento: ReturnType<typeof setTimeout> | undefined;
+
+    const enviar = (i: number, func: string, args: unknown[] = []) =>
+      refs[i].current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), ORIGEN_VIDEO);
+
+    alternarSonidoRef.current = (activar: boolean) => {
+      sonido = activar;
+      if (activar) {
+        enviar(visible, 'unMute');
+        enviar(visible, 'setVolume', [100]);
+      } else {
+        enviar(visible, 'mute');
+      }
+    };
+
+    const cruzar = (entra: number) => {
+      cambiando = false;
+      clearTimeout(reintento);
+      const sale = visible;
+      visible = entra;
+      setSaliendo(sale);
+      setActivo(entra);
+      setTimeout(() => setSaliendo(null), 500); // el cruce dura 300 ms
+      // La música pasa al que entra
+      if (sonido) {
+        enviar(entra, 'unMute');
+        enviar(entra, 'setVolume', [100]);
+        enviar(sale, 'mute');
+      }
+      // Pasado el cruce, el que salió deja cargado el que viene después
+      setTimeout(() => {
+        estado[sale] = nuevo((estado[entra].video + 1) % total);
+        enviar(sale, 'cueVideoById', [VIDEOS_BANNER[estado[sale].video], 0]);
+      }, 800);
+    };
+
+    const alRecibir = (e: MessageEvent) => {
+      if (e.origin !== ORIGEN_VIDEO) return;
+      const i = refs.findIndex(r => r.current?.contentWindow === e.source);
+      if (i < 0) return;
+      let data: any;
+      try { data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
+      const info = data?.info;
+      if (!info || (data.event !== 'infoDelivery' && data.event !== 'initialDelivery')) return;
+
+      const s = estado[i];
+      if (typeof info.duration === 'number' && info.duration > 0 && info.duration !== s.dur) {
+        s.dur = info.duration;
+        // Sin subtítulos: algunos videos los traen activados por su cuenta. YouTube los
+        // aplica con un poco de atraso, por eso se insiste un momento después.
+        const sinSubtitulos = () => {
+          enviar(i, 'setOption', ['captions', 'track', {}]);
+          enviar(i, 'unloadModule', ['captions']);
+          enviar(i, 'unloadModule', ['cc']);
+        };
+        sinSubtitulos();
+        setTimeout(sinSubtitulos, 1500);
+        setTimeout(sinSubtitulos, 4000);
+      }
+      if (typeof info.currentTime === 'number') s.t = info.currentTime;
+      const termino = info.playerState === 0;
+      if (typeof info.playerState === 'number') s.reproduciendo = info.playerState === 1;
+
+      // El primer video arrancó: se muestra
+      if (i === visible && s.reproduciendo && s.t > 0.2) setListo(true);
+
+      if (i !== visible) {
+        // El siguiente ya corre: se cruzan. (El escondido queda solo cargado, nunca se
+        // pausa: si se pausa y vuelve a partir, YouTube muestra sus botones y su título.)
+        if (cambiando && s.reproduciendo && s.t > 0.1) cruzar(i);
+        return;
+      }
+
+      // Se acaba el que se ve: parte el otro (el que se ve sigue corriendo hasta el cruce).
+      // Se parte 2,5 s antes del final para que el siguiente alcance a cargar.
+      if (!cambiando && ((s.dur > 0 && s.dur - s.t < 2.5) || termino)) {
+        cambiando = true;
+        enviar(1 - i, 'playVideo');
+        // Si el otro no responde, el mismo video vuelve a empezar
+        reintento = setTimeout(() => {
+          if (!cambiando) return;
+          cambiando = false;
+          enviar(visible, 'seekTo', [0, true]);
+          enviar(visible, 'playVideo');
+        }, 6000);
+      }
+      // Llegó al final sin que el otro alcanzara a correr: se cruza igual, para no
+      // dejar la pantalla final de YouTube a la vista
+      if (cambiando && termino) cruzar(1 - i);
+    };
+    window.addEventListener('message', alRecibir);
+    // El reproductor escondido a veces ignora la primera orden de partir: mientras se
+    // espera el cambio, se le insiste.
+    const insistir = setInterval(() => {
+      const oculto = 1 - visible;
+      if (cambiando && !estado[oculto].reproduciendo) enviar(oculto, 'playVideo');
+    }, 600);
+    return () => {
+      window.removeEventListener('message', alRecibir);
+      clearTimeout(reintento);
+      clearInterval(insistir);
+    };
+  }, []);
+
+  const escuchar = (ref: React.RefObject<HTMLIFrameElement>) =>
+    ref.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: 'listening', id: 'banner', channel: 'widget' }), ORIGEN_VIDEO);
+
+  const src = (video: string, autoplay: boolean) =>
+    `${ORIGEN_VIDEO}/embed/${video}?${new URLSearchParams({
+      ...PARAMS_VIDEO,
+      autoplay: autoplay ? '1' : '0',
+      origin: window.location.origin,
+    })}`;
+
+  const clases = (i: number) =>
+    `absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none border-0
+     w-[max(100cqw,177.78cqh)] h-[max(100cqh,56.25cqw)] transition-opacity duration-300
+     ${listo && activo === i ? 'opacity-100 z-10' : saliendo === i ? 'opacity-100 z-0' : 'opacity-0 z-0'}`;
+
+  return (
+    <div className="absolute inset-0 motion-reduce:hidden">
+      {/* Mientras parte el primer video se ve su propia portada */}
+      {!sinPortada && (
+        <img
+          src={`https://i.ytimg.com/vi/${VIDEOS_BANNER[0]}/maxresdefault.jpg`}
+          alt=""
+          aria-hidden="true"
+          onError={() => setSinPortada(true)}
+          className="absolute inset-0 w-full h-full object-cover"
+        />
+      )}
+      <iframe
+        ref={refA}
+        src={src(VIDEOS_BANNER[0], true)}
+        title="Video Panorámica"
+        allow="autoplay; encrypted-media"
+        tabIndex={-1}
+        aria-hidden="true"
+        onLoad={() => escuchar(refA)}
+        className={clases(0)}
+      />
+      {VIDEOS_BANNER.length > 1 && (
+        <iframe
+          ref={refB}
+          src={src(VIDEOS_BANNER[1], false)}
+          title="Video Panorámica (siguiente)"
+          allow="autoplay; encrypted-media"
+          tabIndex={-1}
+          aria-hidden="true"
+          onLoad={() => escuchar(refB)}
+          className={clases(1)}
+        />
+      )}
+      {listo && (
+        <button
+          type="button"
+          onClick={() => {
+            const activar = !conSonido;
+            setConSonido(activar);
+            alternarSonidoRef.current(activar);
+          }}
+          aria-label={conSonido ? 'Silenciar video' : 'Activar sonido del video'}
+          aria-pressed={conSonido}
+          className="absolute left-3 bottom-3 md:left-4 md:bottom-4 z-20 flex items-center gap-1.5 h-9 pl-2.5 pr-3 rounded-full bg-black/55 hover:bg-black/70 text-white text-xs font-semibold backdrop-blur-sm transition-colors"
+          data-testid="banner-sonido"
+        >
+          {conSonido ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+          <span>{conSonido ? 'Silenciar' : 'Activar sonido'}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Los videos de Panorámica, en una sección propia al final de la página. */
+function SeccionVideos() {
+  return (
+    <section className="w-full bg-white" data-testid="seccion-videos">
+      <div className="max-w-7xl mx-auto px-0 sm:px-6 lg:px-8 pb-10 md:pb-14">
+        {/* En celular el video va a todo el ancho y recto; desde tablet, con bordes redondeados */}
+        <div className="relative w-full aspect-video sm:rounded-2xl overflow-hidden bg-gray-900 shadow-xl [transform:translateZ(0)] [container-type:size]">
+          <VideoDeFondo />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /**
  * Banner del catálogo, armado en la página (antes era una imagen subida desde
- * el administrador). A la izquierda, la foto del camión pegada al borde y en
- * semicírculo hacia la derecha; a la derecha el texto. En celular, la foto
- * arriba y el texto abajo. La foto y
- * el logo Market salen de esa imagen: client/public/catalogo/.
+ * el administrador). A la izquierda, el Esmalte Copper vertiendo pintura, pegado
+ * arriba para que el chorro parezca caer desde el encabezado; a la derecha el
+ * texto. En celular, la foto arriba y el texto abajo. Las imágenes están en
+ * client/public/catalogo/.
  */
 function BannerCotizacion() {
   return (
-    <section className="w-full bg-white border-b border-gray-100 overflow-hidden" data-testid="banner-catalogo">
+    <section className="relative w-full bg-white border-b border-gray-100 overflow-hidden" data-testid="banner-catalogo">
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&display=swap');
         .cz-display { font-family: 'Montserrat', 'Inter', system-ui, sans-serif; }
@@ -79,38 +302,40 @@ function BannerCotizacion() {
           .cz-texto { animation: none; }
         }
       `}</style>
-      <div className="grid md:grid-cols-[42%_1fr]">
-        {/* La foto del camión pegada al borde izquierdo, recta, y en semicírculo a la derecha */}
-        <div className="relative w-[90%] md:w-[calc(100%-14px)] aspect-[16/11] md:aspect-auto md:min-h-[420px] lg:min-h-[500px]">
-          {/* Medialuna naranja que remata la curva */}
-          <div className="absolute inset-y-0 left-0 -right-2.5 md:-right-3.5 rounded-r-full bg-[#fd6301]" aria-hidden="true" />
-          <div className="absolute inset-0 rounded-r-full overflow-hidden bg-slate-200 [transform:translateZ(0)]">
-            <img
-              src="/catalogo/banner-camion.jpg"
-              alt="Camión de despacho Panorámica en carretera"
-              fetchPriority="high"
-              decoding="async"
-              className="absolute inset-0 w-full h-full object-cover object-[45%_62%]"
-            />
-          </div>
+      <style>{`
+        /* El chorro de pintura sale por arriba de la foto: la foto va pegada al borde de
+           arriba y el vaivén gira desde la esquina del chorro y solo sube (lo que sube se
+           esconde bajo el encabezado), así nunca se ve el corte de la foto. */
+        @keyframes cz-flota { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-8px) rotate(-1.5deg); } }
+        .cz-flota { animation: cz-flota 6s ease-in-out infinite; transform-origin: 72% 0; }
+        @media (prefers-reduced-motion: reduce) { .cz-flota { animation: none; } }
+      `}</style>
+      <div className="relative max-w-7xl mx-auto grid md:grid-cols-[52%_1fr] md:items-center">
+        {/* El Esmalte Copper vertiendo pintura, a la izquierda (en celular, arriba). La foto
+            tiene fondo blanco y se funde con la página. (El video quedó al final.) */}
+        <div className="flex justify-end md:justify-center items-start self-start pl-6 pr-0 pb-2 md:px-6 md:pb-6 lg:px-8 lg:pb-8">
+          <img
+            src="/catalogo/esmalte-copper-vertido.webp"
+            alt="Esmalte al Agua Copper de Panorámica"
+            fetchPriority="high"
+            decoding="async"
+            className="cz-flota w-[95%] sm:w-[72%] md:w-full max-w-[560px] h-auto"
+          />
         </div>
 
-        <div className="cz-texto relative flex flex-col justify-center px-5 py-7 sm:px-8 md:px-10 lg:px-16 xl:px-20 md:py-10">
+        <div className="cz-texto relative z-10 flex flex-col justify-center text-center md:text-left px-5 py-7 sm:px-8 md:px-8 lg:px-10 xl:px-14 md:py-6">
           {/* Misma receta que las secciones de pinturaspanoramica.cl: etiqueta de color,
               título Montserrat Black en negro y color, y botón con borde. */}
-          <p className="cz-display mb-3 lg:mb-4 text-xs lg:text-sm font-extrabold uppercase tracking-wider text-[#fd6301]">
-            Market Panorámica
-          </p>
 
           <h2 className="cz-display font-black uppercase leading-[0.95] text-gray-950">
-            <span className="block text-[22px] sm:text-[28px] md:text-[2.6vw] 2xl:text-[46px]">Solicita tu</span>
-            <span className="block text-[#fd6301] text-[34px] sm:text-[46px] md:text-[4.6vw] 2xl:text-[80px] my-1 lg:my-1.5">
+            <span className="block text-[22px] sm:text-[28px] md:text-[2.2vw] 2xl:text-[38px]">Solicita tu</span>
+            <span className="block text-[#fd6301] text-[34px] sm:text-[46px] md:text-[3.6vw] 2xl:text-[62px] my-1 lg:my-1.5">
               Cotización<br />mayorista
             </span>
-            <span className="block text-[22px] sm:text-[28px] md:text-[2.6vw] 2xl:text-[46px]">en minutos</span>
+            <span className="block text-[22px] sm:text-[28px] md:text-[2.2vw] 2xl:text-[38px]">en minutos</span>
           </h2>
 
-          <p className="mt-4 lg:mt-6 max-w-xl text-sm sm:text-base lg:text-lg leading-snug text-gray-700">
+          <p className="mt-4 lg:mt-6 max-w-xl mx-auto md:mx-0 text-sm sm:text-base lg:text-lg leading-snug text-gray-700">
             Explora nuestro catálogo completo de productos, selecciona las cantidades que necesitas y{' '}
             <strong className="font-semibold text-gray-900">recibe una cotización personalizada directamente en tu correo.</strong>
           </p>
@@ -121,7 +346,7 @@ function BannerCotizacion() {
               e.preventDefault();
               document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' });
             }}
-            className="cz-display mt-6 lg:mt-8 self-start inline-flex items-center h-11 px-7 rounded-full border-2 border-gray-950 text-xs lg:text-sm font-bold uppercase tracking-wide text-gray-950 hover:bg-gray-950 hover:text-white transition-colors"
+            className="cz-display mt-6 lg:mt-8 self-center md:self-start inline-flex items-center h-11 px-7 rounded-full border-2 border-gray-950 bg-gray-950 text-xs lg:text-sm font-bold uppercase tracking-wide text-white shadow-lg shadow-black/20 hover:bg-[#fd6301] hover:border-[#fd6301] transition-colors"
           >
             Ver productos
           </a>
@@ -272,19 +497,6 @@ function CotizadorContent() {
   }, [fullCatalogData]);
   const totalCatalogo = fullCatalogData?.catalog?.length ?? 0;
 
-  const availableTags = useMemo(() => {
-    const colores = new Map(adminTags.map(t => [t.name, t.color]));
-    const cuenta = new Map<string, number>();
-    (fullCatalogData?.catalog || []).forEach(p => {
-      (p.tags || []).forEach((tag: string) => {
-        if (colores.has(tag)) cuenta.set(tag, (cuenta.get(tag) || 0) + 1);
-      });
-    });
-    return Array.from(cuenta.entries())
-      .map(([name, count]) => ({ name, count, color: colores.get(name) || 'gray' }))
-      .sort((a, b) => b.count - a.count);
-  }, [fullCatalogData, adminTags]);
-
   const products = useMemo(() => {
     let lista = catalogData?.catalog || [];
     if (selectedCategory !== 'all') lista = lista.filter(p => (p.categories || []).includes(selectedCategory));
@@ -313,10 +525,6 @@ function CotizadorContent() {
     setTimeout(() => document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' }), 0);
   };
 
-  const elegirEtiqueta = (nombre: string) => {
-    setSelectedTag(selectedTag === nombre ? null : nombre);
-    setSelectedCategory('all');
-  };
 
   const abrirCotizacion = () => setQuotePanelOpen(true);
   const buscando = searchTerm !== debouncedSearch || (isFetching && !!debouncedSearch);
@@ -325,35 +533,40 @@ function CotizadorContent() {
 
   return (
     <div className="min-h-screen bg-white">
+      {/* Animación del botón "Catálogo" (escritorio) y "Catálogo" (celular): un brillo
+          que lo cruza y un pulso de luz naranja, para que llame la atención */}
+      <style>{`
+        @keyframes cz-catalogo-brillo { 0%, 55% { transform: translateX(-120%) skewX(-20deg); } 85%, 100% { transform: translateX(320%) skewX(-20deg); } }
+        @keyframes cz-catalogo-pulso { 0%, 100% { box-shadow: 0 4px 10px -2px rgba(253,99,1,.35), 0 0 0 0 rgba(253,99,1,.45); } 50% { box-shadow: 0 4px 10px -2px rgba(253,99,1,.35), 0 0 0 6px rgba(253,99,1,0); } }
+        .cz-catalogo { animation: cz-catalogo-pulso 2.4s ease-in-out infinite; }
+        .cz-catalogo-brillo { animation: cz-catalogo-brillo 3.2s ease-in-out infinite; }
+        @media (prefers-reduced-motion: reduce) { .cz-catalogo, .cz-catalogo-brillo { animation: none; } }
+      `}</style>
       {/* ═══ Encabezado ═══ */}
       <header ref={headerRef} className="bg-white sticky top-0 z-50 border-b border-gray-100">
+        {/* Franja de arriba, en fondo negro a todo el ancho: lo que se ofrece al cotizar */}
+        <div className="bg-gray-950">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Franja de arriba: lo que se ofrece al cotizar */}
-          {/* En escritorio: las ventajas al medio y "Cotiza sin costo" a la derecha */}
-          <div className="flex flex-col items-center gap-1.5 md:grid md:grid-cols-[1fr_auto_1fr] md:gap-4 py-1.5 md:py-1 text-[10px] md:text-[11px] text-gray-500 border-b border-gray-100/80">
-            <span className="hidden md:block" aria-hidden="true" />
-            <ul className="flex flex-wrap items-center justify-center gap-x-3 md:gap-x-5 gap-y-1">
+          {/* Las ventajas, centradas y bien separadas */}
+          <div className="flex flex-col md:flex-row items-center justify-center gap-x-10 gap-y-1.5 py-2 text-[10px] sm:text-[11px] md:text-[13px] text-gray-200">
+            {/* En celular van en una sola línea: letra más chica y sin íconos si no caben */}
+            <ul className="flex flex-wrap items-center justify-center gap-x-3 sm:gap-x-5 md:gap-x-10 gap-y-1.5">
               {VENTAJAS.map(({ Icono, texto }) => (
-                <li key={texto} className="flex items-center gap-1 whitespace-nowrap">
-                  <Icono className="h-3 w-3 flex-shrink-0" />
+                <li key={texto} className="flex items-center gap-1.5 whitespace-nowrap">
+                  <Icono className="hidden min-[400px]:block h-3.5 w-3.5 md:h-4 md:w-4 flex-shrink-0" />
                   {texto}
                 </li>
               ))}
             </ul>
-            <div className="flex flex-wrap items-center justify-center md:justify-end gap-2 md:gap-3 w-full md:w-auto">
-              <span className="text-[#fd6301] font-semibold flex items-center gap-1">
-                <ClipboardCheck className="h-3 w-3" />
-                Cotiza sin costo y sin registrarte
-              </span>
-              {textoCorto && (
-                <>
-                  <span className="hidden md:inline text-gray-200">|</span>
-                  <span className="text-[#fd6301] font-semibold text-center">{textoCorto}</span>
-                </>
-              )}
-            </div>
+            {/* Texto opcional que se configura en la barra superior de la tienda */}
+            {textoCorto && (
+              <span className="text-[#fd6301] font-semibold text-center">{textoCorto}</span>
+            )}
           </div>
+        </div>
+        </div>
 
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Logo, buscador y acciones */}
           <div className="flex flex-wrap md:flex-nowrap items-center justify-between py-2 md:py-3 gap-x-2 gap-y-2 md:gap-4">
             <div className="w-full md:w-auto flex justify-center md:justify-start flex-shrink-0">
@@ -371,7 +584,7 @@ function CotizadorContent() {
                 <img
                   src="/catalogo/market-panoramica.png"
                   alt="Market Panorámica"
-                  className="h-9 md:h-10 w-auto transition-transform group-hover:scale-[1.02]"
+                  className="h-12 md:h-14 w-auto transition-transform group-hover:scale-[1.02]"
                 />
               </a>
             </div>
@@ -409,14 +622,19 @@ function CotizadorContent() {
                   <DropdownMenu modal={false}>
                     <DropdownMenuTrigger asChild>
                       <button
-                        className="h-full w-full flex items-center justify-between gap-2 pl-3 pr-2.5 rounded-lg border-l border-gray-200 text-xs font-semibold text-gray-700 hover:bg-white hover:text-[#fd6301] data-[state=open]:bg-white data-[state=open]:text-[#fd6301] transition-colors"
+                        className="cz-catalogo relative overflow-hidden h-full w-full flex items-center justify-between gap-2 pl-3 pr-2.5 rounded-lg bg-[#fd6301] text-xs font-bold text-white shadow-md shadow-orange-500/30 hover:bg-[#e35400] data-[state=open]:bg-[#e35400] transition-colors"
                         data-testid="menu-familias"
                       >
+                        {/* Llama la atención: un brillo que cruza y un pulso de luz naranja */}
+                        <span
+                          aria-hidden="true"
+                          className="cz-catalogo-brillo pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/45 to-transparent"
+                        />
                         <span className="flex items-center gap-1.5 min-w-0">
-                          <Grid3X3 className="h-3.5 w-3.5 flex-shrink-0 text-[#fd6301]" />
+                          <Grid3X3 className="h-3.5 w-3.5 flex-shrink-0" />
                           <span className="truncate uppercase tracking-wide">{selectedCategory === 'all' ? 'Catálogo' : selectedCategory}</span>
                         </span>
-                        <ChevronDown className="h-3.5 w-3.5 flex-shrink-0 opacity-60" />
+                        <ChevronDown className="h-3.5 w-3.5 flex-shrink-0" />
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent
@@ -455,8 +673,8 @@ function CotizadorContent() {
         </div>
       </header>
 
-      {/* ═══ Banner a todo el ancho (se esconde al buscar) ═══ */}
-      {!searchTerm && <BannerCotizacion />}
+      {/* ═══ Banner a todo el ancho (se esconde al buscar o al filtrar por familia) ═══ */}
+      {!searchTerm && selectedCategory === 'all' && !selectedTag && <BannerCotizacion />}
 
       {/* ═══ Barra de familias y etiquetas: solo en celular, donde el menú del buscador no cabe ═══ */}
       {isMobile && (
@@ -472,18 +690,21 @@ function CotizadorContent() {
                 <div className="w-full relative">
                   <button
                     onClick={() => setShowCategoriesDropdown(v => !v)}
-                    className={`h-9 w-full text-[11px] font-bold rounded-xl gap-1.5 flex items-center justify-between px-3 transition-all duration-300 ${
-                      showCategoriesDropdown
-                        ? 'bg-[#fd6301] text-white shadow-lg shadow-orange-200/50 border border-[#fd6301]'
-                        : 'bg-white text-gray-700 border border-gray-200 shadow-sm hover:border-orange-200 hover:shadow-md'
+                    // Igual que el botón "Catálogo" del escritorio: naranjo y animado
+                    className={`cz-catalogo relative overflow-hidden h-10 w-full text-xs font-bold uppercase tracking-wide rounded-xl gap-1.5 flex items-center justify-between px-3 text-white transition-colors duration-300 ${
+                      showCategoriesDropdown ? 'bg-[#e35400]' : 'bg-[#fd6301]'
                     }`}
                   >
-                    <span className="flex items-center gap-1.5 min-w-0">
-                      <Grid3X3 className={`h-3.5 w-3.5 flex-shrink-0 ${showCategoriesDropdown ? 'text-white' : 'text-[#fd6301]'}`} />
-                      <span className="truncate">{selectedCategory === 'all' ? 'Categorías' : selectedCategory}</span>
-                      <span className={`tabular-nums font-semibold ${showCategoriesDropdown ? 'text-white/80' : 'text-gray-400'}`}>· {products.length}</span>
+                    <span
+                      aria-hidden="true"
+                      className="cz-catalogo-brillo pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/45 to-transparent"
+                    />
+                    <span className="relative flex items-center gap-1.5 min-w-0">
+                      <Grid3X3 className="h-4 w-4 flex-shrink-0" />
+                      <span className="truncate">{selectedCategory === 'all' ? 'Catálogo' : selectedCategory}</span>
+                      <span className="tabular-nums font-semibold text-white/80">· {products.length}</span>
                     </span>
-                    <ChevronDown className={`h-3.5 w-3.5 flex-shrink-0 transition-transform duration-300 ${showCategoriesDropdown ? 'rotate-180' : ''}`} />
+                    <ChevronDown className={`relative h-4 w-4 flex-shrink-0 transition-transform duration-300 ${showCategoriesDropdown ? 'rotate-180' : ''}`} />
                   </button>
 
                   <div
@@ -500,7 +721,13 @@ function CotizadorContent() {
                           return (
                             <button
                               key={cat}
-                              onClick={() => { setSelectedCategory(cat); setSelectedTag(null); setShowCategoriesDropdown(false); }}
+                              onClick={() => {
+                                setSelectedCategory(cat);
+                                setSelectedTag(null);
+                                setShowCategoriesDropdown(false);
+                                // Sin el banner la página cambia de alto: vuelve arriba para ver los productos desde el primero
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
                               className={`w-full flex items-center justify-between px-4 py-2.5 text-xs font-bold transition-colors border-l-[3px] ${
                                 activa
                                   ? 'bg-gradient-to-r from-orange-50 to-amber-50 text-[#fd6301] border-l-[#fd6301]'
@@ -517,24 +744,6 @@ function CotizadorContent() {
                   </div>
                 </div>
 
-                {availableTags.length > 0 && (
-                  <div className="grid gap-2 py-0.5" style={{ gridTemplateColumns: `repeat(${Math.min(availableTags.length, 3)}, 1fr)` }}>
-                    {availableTags.map(({ name, color }) => {
-                      const activa = selectedTag === name;
-                      const c = TAG_UI_COLORS[color] || TAG_GRIS;
-                      return (
-                        <button
-                          key={name}
-                          onClick={() => elegirEtiqueta(name)}
-                          className={`px-2 py-1.5 rounded-full text-[9px] font-bold transition-all border flex items-center justify-center gap-1 whitespace-nowrap hover:shadow-sm ${activa ? `${c.activeBg} ${c.activeText}` : `${c.bg} ${c.text}`}`}
-                        >
-                          <Tag className="h-2.5 w-2.5 flex-shrink-0" />
-                          {name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
               </div>
           </div>
         </div>
@@ -583,6 +792,9 @@ function CotizadorContent() {
           </div>
         )}
       </section>
+
+      {/* ═══ Videos de Panorámica, al final de la página (se esconden al buscar o filtrar) ═══ */}
+      {!searchTerm && selectedCategory === 'all' && !selectedTag && <SeccionVideos />}
 
       <CotizadorFooter config={config} />
 
