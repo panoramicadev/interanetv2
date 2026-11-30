@@ -108,14 +108,8 @@ const AREA_ASIGNADA_OPTIONS = [
   { value: RECLAMOS_AREAS.COMERCIAL, label: AREA_LABELS[RECLAMOS_AREAS.COMERCIAL] },
 ];
 
-// Gravedad (nov-2026): pastilla blanca con un punto que sube de gris a ámbar y a rojo.
-// Va distinta del chip de estado a propósito: así las dos etiquetas no se confunden.
-const GRAVEDAD_OPTIONS = [
-  { value: 'baja', label: 'Baja', punto: 'bg-slate-400' },
-  { value: 'media', label: 'Media', punto: 'bg-amber-500' },
-  { value: 'alta', label: 'Alta', punto: 'bg-red-600' },
-  // "Crítica" salió (oct-2026): la gravedad es Baja / Media / Alta.
-];
+// Prioridad/gravedad salió (nov-2026): ya no es un atributo de los reclamos. La columna
+// sigue siendo obligatoria en la base, así que el formulario manda 'media' sin preguntar.
 
 const TIPO_RECLAMO_OPTIONS = [
   { value: 'calidad_producto', label: 'Calidad de Producto' },
@@ -182,25 +176,6 @@ const ESTADO_LABELS: Record<string, { label: string; color: string; icon: any }>
  */
 const estadoVisible = (estado?: string | null) => (estado === 'resuelto' ? 'cerrado' : estado || '');
 const estaCerrado = (estado?: string | null) => estadoVisible(estado) === 'cerrado';
-
-/** Chip de gravedad: punto de color + nombre. `sobreOscuro` para el encabezado negro del detalle. */
-function GravedadChip({ gravedad, sobreOscuro = false, testId }: { gravedad: string; sobreOscuro?: boolean; testId?: string }) {
-  const g = GRAVEDAD_OPTIONS.find(o => o.value === gravedad);
-  if (!g) return null;
-  return (
-    <span
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-        sobreOscuro
-          ? 'border-white/25 bg-transparent text-white'
-          : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
-      }`}
-      data-testid={testId}
-    >
-      <span className={`h-2 w-2 rounded-full ${g.punto}`} aria-hidden />
-      {g.label}
-    </span>
-  );
-}
 
 /** Chip de estado: MAYÚSCULAS con ícono, como el EstadoChip de Rendición de Gastos. */
 function EstadoReclamoChip({ estado, conIcono = true, sobreOscuro = false, testId }: { estado: string; conIcono?: boolean; sobreOscuro?: boolean; testId?: string }) {
@@ -317,7 +292,6 @@ export default function ReclamosGeneralesPage() {
   const cerrarFileInputRef = useRef<HTMLInputElement>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterEstado, setFilterEstado] = useState<string>("all");
-  const [filterGravedad, setFilterGravedad] = useState<string>("all");
   
   // Form states
   const [formData, setFormData] = useState({
@@ -1330,8 +1304,7 @@ export default function ReclamosGeneralesPage() {
     return filterBySpecificTab(reclamos.filter(reclamo => {
       const matchesSearch = coincideBusqueda(reclamo, searchTerm);
       const matchesEstado = filterEstado === 'all' || estadoVisible(reclamo.estado) === filterEstado;
-      const matchesGravedad = filterGravedad === 'all' || reclamo.gravedad === filterGravedad;
-      return matchesSearch && matchesEstado && matchesGravedad;
+      return matchesSearch && matchesEstado;
     }), tabValue).length;
   };
 
@@ -1424,9 +1397,8 @@ export default function ReclamosGeneralesPage() {
     // Apply search and other filters
     const matchesSearch = coincideBusqueda(reclamo, searchTerm);
     const matchesEstado = filterEstado === 'all' || estadoVisible(reclamo.estado) === filterEstado;
-    const matchesGravedad = filterGravedad === 'all' || reclamo.gravedad === filterGravedad;
 
-    return tabFiltered && coincideTarjeta(reclamo) && matchesSearch && matchesEstado && matchesGravedad;
+    return tabFiltered && coincideTarjeta(reclamo) && matchesSearch && matchesEstado;
   })
     // Los que tienen mensajes sin leer van arriba del todo; el resto mantiene su orden.
     .map((reclamo, i) => ({ reclamo, i, nuevos: mensajesSinLeer[reclamo.id] ?? 0 }))
@@ -1502,7 +1474,6 @@ export default function ReclamosGeneralesPage() {
       const { descargarReclamoPdf } = await import("@/components/reclamos/reclamo-pdf");
       await descargarReclamoPdf(datos, {
         estado: (v) => (v && ESTADO_LABELS[estadoVisible(v)]?.label) || v || '—',
-        gravedad: (v) => GRAVEDAD_OPTIONS.find((g) => g.value === v)?.label || v || '—',
         motivo: (v) => MOTIVO_OPTIONS.find((m) => m.value === v)?.label || v || null,
       });
     } catch (error) {
@@ -1572,7 +1543,7 @@ export default function ReclamosGeneralesPage() {
           {user?.role !== 'salesperson' && (
           <div>
             <div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[2fr_1.2fr_1fr_1fr] gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[2fr_1.2fr_1fr] gap-3">
                 <div>
                   <Label className="sr-only">Buscar</Label>
                   <div className="relative">
@@ -1618,20 +1589,6 @@ export default function ReclamosGeneralesPage() {
                     <SelectContent>
                       <SelectItem value="all">Estado</SelectItem>
                       {Object.entries(ESTADO_LABELS).map(([value, { label }]) => (
-                        <SelectItem key={value} value={value}>{label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <Label className="sr-only">Gravedad</Label>
-                  <Select value={filterGravedad} onValueChange={setFilterGravedad}>
-                    <SelectTrigger data-testid="select-filter-gravedad" className={`${CAMPO} font-semibold text-sm text-slate-700 dark:text-slate-200 hover:border-orange-200 focus:ring-orange-500/20`}>
-                      <SelectValue placeholder="Prioridad" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Prioridad</SelectItem>
-                      {GRAVEDAD_OPTIONS.map(({ value, label }) => (
                         <SelectItem key={value} value={value}>{label}</SelectItem>
                       ))}
                     </SelectContent>
@@ -1726,7 +1683,6 @@ export default function ReclamosGeneralesPage() {
                                   {numero && <span className="text-slate-400"> · </span>}
                                   {cliente.nombre}
                                 </h3>
-                                <GravedadChip gravedad={reclamo.gravedad} testId={`badge-gravedad-${reclamo.id}`} />
                                 <EstadoReclamoChip estado={reclamo.estado} testId={`badge-estado-${reclamo.id}`} />
                                 {(mensajesSinLeer[reclamo.id] ?? 0) > 0 && (
                                   <span
@@ -2025,26 +1981,6 @@ export default function ReclamosGeneralesPage() {
             <div className={BLOQUE_FORM}>
               {tituloBloque(2, 'Problema')}
 
-            {/* Gravedad */}
-            <div className="space-y-2">
-              <Label>Gravedad <span className="text-red-500">*</span></Label>
-              <div className="grid grid-cols-3 gap-2" role="radiogroup" data-testid="select-gravedad">
-                {GRAVEDAD_OPTIONS.map(({ value, label }) => (
-                  <button
-                    key={value}
-                    type="button"
-                    role="radio"
-                    aria-checked={formData.gravedad === value}
-                    onClick={() => setFormData(prev => ({ ...prev, gravedad: value }))}
-                    className={chipOpcion(formData.gravedad === value)}
-                    data-testid={`option-gravedad-${value}`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {/* Motivo: al elegirlo se completa el área responsable */}
             <div className="space-y-2">
               <Label>Motivo del Reclamo <span className="text-red-500">*</span></Label>
@@ -2328,7 +2264,6 @@ export default function ReclamosGeneralesPage() {
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <GravedadChip gravedad={reclamoDetails.gravedad} sobreOscuro />
                     <EstadoReclamoChip estado={reclamoDetails.estado} sobreOscuro />
                   </div>
                 </div>
