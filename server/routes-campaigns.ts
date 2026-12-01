@@ -585,7 +585,9 @@ export function registerCampaignRoutes(app: Express) {
           archived: emailLists.archived,
           createdAt: emailLists.createdAt,
           updatedAt: emailLists.updatedAt,
-          memberCount: sql<number>`(SELECT count(*)::int FROM email_list_members m WHERE m.list_id = ${emailLists.id})`,
+          // email_lists.id va escrito a mano: Drizzle imprime ${emailLists.id} como
+          // "id" a secas, y dentro de la subconsulta eso es m.id → el conteo daba 0.
+          memberCount: sql<number>`(SELECT count(*)::int FROM email_list_members m WHERE m.list_id = email_lists.id)`,
         })
         .from(emailLists)
         .orderBy(emailLists.name);
