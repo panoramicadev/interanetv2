@@ -9598,6 +9598,40 @@ export const insertEmailCampaignTemplateSchema = createInsertSchema(emailCampaig
   updatedAt: true,
 });
 
+// Listas de correos guardadas (Ferreteros, Constructoras, MCT…). Se arman una
+// vez con las mismas fuentes de la audiencia y se cargan enteras en cualquier
+// campaña. No se borran: se archivan, igual que las campañas.
+export const emailLists = pgTable("email_lists", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: varchar("name").notNull(),
+  description: text("description"),
+  archived: boolean("archived").notNull().default(false),
+  createdBy: varchar("created_by"), // FK users.id
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => ({
+  archivedIdx: index("IDX_email_lists_archived").on(table.archived),
+}));
+
+// Un registro por correo dentro de una lista. Guarda el origen real del contacto
+// (client | crm | obra | manual…) para que la campaña herede esa evidencia.
+export const emailListMembers = pgTable("email_list_members", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  listId: varchar("list_id").notNull(), // FK email_lists.id
+  email: varchar("email").notNull(),
+  name: varchar("name"),
+  source: varchar("source").notNull().default("manual"),
+  sourceId: varchar("source_id"),
+  sourceDetail: varchar("source_detail"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  listIdx: index("IDX_email_list_members_list").on(table.listId),
+  listEmailUnique: unique("email_list_members_list_email_unique").on(table.listId, table.email),
+}));
+
+export type EmailList = typeof emailLists.$inferSelect;
+export type EmailListMember = typeof emailListMembers.$inferSelect;
+
 // ==================================================================================
 // REMUNERACIONES — vínculo entre las personas de Talana y las de la intranet
 // ==================================================================================
