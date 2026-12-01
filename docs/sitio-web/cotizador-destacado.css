@@ -1,0 +1,89 @@
+/*
+ * Resaltar "Cotizador" en el menú de pinturaspanoramica.cl (WordPress + Elementor).
+ *
+ * Dónde pegarlo: WordPress → Apariencia → Personalizar → CSS adicional
+ * (o Elementor → Ajustes del sitio → CSS personalizado). Guardar/Publicar.
+ *
+ * Apunta al ítem del menú "menu-item-30" (el enlace a ai.pinturaspanoramica.cl/catalogo).
+ * Si alguien borra y vuelve a crear ese ítem del menú, el número cambia y hay que ajustarlo.
+ * Para quitar la etiqueta "NUEVO", borrar el bloque marcado como "Etiqueta".
+ */
+
+/* Botón con borde y fondo naranjo suave, halo que late y brillo que lo cruza */
+.elementor-nav-menu--main .menu-item-30 > a.elementor-item {
+  position: relative;
+  margin-left: 6px;
+  color: #FF8401 !important;
+  background: #FFF3E6;
+  border: 2px solid #FF8401;
+  border-radius: 999px;
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
+  font-weight: 800;
+  overflow: hidden;
+  transition: background .2s, color .2s, transform .2s;
+  animation: cotz-halo 2s ease-out infinite;
+}
+.elementor-nav-menu--main .menu-item-30 > a.elementor-item::before {
+  display: none !important;
+}
+/* Brillo que cruza el botón */
+.elementor-nav-menu--main .menu-item-30 > a.elementor-item::after {
+  content: "" !important;
+  display: block !important;
+  position: absolute !important;
+  top: 0 !important; bottom: 0 !important; left: -60% !important; right: auto !important;
+  width: 40% !important; height: auto !important;
+  opacity: 1 !important;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .85), transparent) !important;
+  transform: skewX(-20deg);
+  pointer-events: none;
+  animation: cotz-brillo 3s ease-in-out infinite;
+}
+.elementor-nav-menu--main .menu-item-30 > a.elementor-item:hover,
+.elementor-nav-menu--main .menu-item-30 > a.elementor-item:focus-visible {
+  background: #FF8401;
+  color: #fff !important;
+  transform: translateY(-1px) scale(1.04);
+}
+@keyframes cotz-halo {
+  0%   { box-shadow: 0 0 0 0 rgba(255, 132, 1, .55); }
+  70%  { box-shadow: 0 0 0 10px rgba(255, 132, 1, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 132, 1, 0); }
+}
+@keyframes cotz-brillo {
+  0%, 55% { left: -60%; }
+  100%    { left: 130%; }
+}
+
+/* Etiqueta "NUEVO" sobre el botón */
+.elementor-nav-menu--main .menu-item-30 { position: relative; }
+.elementor-nav-menu--main .elementor-nav-menu > li.menu-item-30::after {
+  content: "NUEVO" !important;
+  display: block !important;
+  position: absolute !important;
+  top: -10px !important; right: -2px !important; left: auto !important; bottom: auto !important;
+  width: auto !important; height: auto !important; border: 0 !important; opacity: 1 !important;
+  background: #16A34A !important;
+  color: #fff !important;
+  font: 800 8px/1 Montserrat, sans-serif !important;
+  letter-spacing: .06em;
+  padding: 3px 6px !important;
+  border-radius: 999px !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .15);
+  pointer-events: none;
+  z-index: 2;
+  animation: cotz-pop 2.4s ease-in-out infinite;
+}
+@keyframes cotz-pop { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) {
+  .elementor-nav-menu--main .elementor-nav-menu > li.menu-item-30::after,
+  .elementor-nav-menu--main .menu-item-30 > a.elementor-item,
+  .elementor-nav-menu--main .menu-item-30 > a.elementor-item::after { animation: none !important; }
+}
+
+/* Menú del celular: Cotizador en naranjo y negrita */
+.elementor-nav-menu--dropdown .menu-item-30 > a.elementor-item {
+  color: #FF8401 !important;
+  font-weight: 800;
+}
