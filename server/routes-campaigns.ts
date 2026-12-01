@@ -7,6 +7,8 @@ import {
   emailCampaigns,
   emailCampaignRecipients,
   emailCampaignTemplates,
+  emailLists,
+  emailListMembers,
   clients,
   crmLeads,
   crmSeguimientoClientes,
@@ -35,7 +37,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Fuentes válidas de destinatarios (el valor que queda persistido en `source`). */
 const VALID_SOURCES = [
   'client', 'crm', 'seguimiento', 'cotizador', 'market',
-  'inactivo', 'ayuda_memoria', 'obra', 'distribuidor', 'manual',
+  'inactivo', 'ayuda_memoria', 'obra', 'distribuidor', 'manual', 'lista',
 ];
 
 const CRM_STAGE_LABEL: Record<string, string> = {
@@ -69,7 +71,7 @@ const detailOf = (...parts: (string | null | undefined)[]): string | null => {
 };
 
 /** Extrae correos válidos de un pegado libre (coma, ;, salto de línea, "Nombre <correo>"). */
-function parseManualList(raw: string): Candidate[] {
+function parseManualList(raw: string, detail = 'Cargado a mano en esta campaña'): Candidate[] {
   const out: Candidate[] = [];
   const seen = new Set<string>();
   for (const line of (raw || '').split(/[\n\r]+/)) {
@@ -81,7 +83,7 @@ function parseManualList(raw: string): Candidate[] {
       const name = angle ? angle[1].trim().replace(/^["']|["']$/g, '') : null;
       if (!EMAIL_RE.test(email) || seen.has(email)) continue;
       seen.add(email);
-      out.push({ email, name: name || null, sourceId: null, source: 'manual', detail: 'Cargado a mano en esta campaña' });
+      out.push({ email, name: name || null, sourceId: null, source: 'manual', detail });
     }
   }
   return out;
@@ -449,6 +451,77 @@ function dedupe(cands: Candidate[]): Candidate[] {
   return out;
 }
 
+/**
+ * Resuelve los candidatos de un pedido de audiencia. Lo usan las campañas y las
+ * listas guardadas, así ambas aceptan exactamente las mismas fuentes:
+ * manual | selection | lista (una lista guardada) | campana (los destinatarios
+ * de otra campaña) | cualquier fuente del sistema de resolveCandidates.
+ */
+async function candidatesFor(body: any, target: 'campana' | 'lista' = 'campana'): Promise<Candidate[]> {
+  const { source, ...params } = body || {};
+  if (source === 'manual') {
+    return parseManualList(params?.raw || '', target === 'lista' ? 'Cargado a mano en la lista' : undefined);
+  }
+  if (source === 'selection') return parseSelection(params?.items);
+  if (source === 'lista') {
+    const listId = String(params?.listId || '');
+    const [list] = await db.select().from(emailLists).where(eq(emailLists.id, listId));
+    if (!list) throw new Error('Lista no encontrada');
+    const rows = await db.select().from(emailListMembers).where(eq(emailListMembers.listId, list.id));
+    return dedupe(rows.map((r) => ({
+      email: r.email,
+      name: r.name,
+      sourceId: list.id,
+      source: 'lista',
+      detail: detailOf(`Lista «${list.name}»`, r.sourceDetail),
+    })));
+  }
+  if (source === 'campana') {
+    const campaignId = String(params?.campaignId || '');
+    const rows = await db
+      .select()
+      .from(emailCampaignRecipients)
+      .where(eq(emailCampaignRecipients.campaignId, campaignId));
+    return dedupe(rows.map((r) => ({
+      email: r.email.toLowerCase(),
+      name: r.name,
+      sourceId: r.sourceId,
+      source: r.source,
+      detail: r.sourceDetail,
+    })));
+  }
+  return resolveCandidates(source, params);
+}
+
+/** Inserta candidatos en una lista guardada, sin repetir correos. Devuelve cuántos entraron. */
+async function addMembersToList(listId: string, cands: Candidate[]): Promise<number> {
+  let added = 0;
+  const CHUNK = 500;
+  for (let i = 0; i < cands.length; i += CHUNK) {
+    const chunk = cands.slice(i, i + CHUNK).map((c) => ({
+      listId,
+      email: c.email,
+      name: c.name,
+      source: c.source,
+      sourceId: c.sourceId,
+      sourceDetail: c.detail,
+    }));
+    const inserted = await db.insert(emailListMembers).values(chunk).onConflictDoNothing().returning({ id: emailListMembers.id });
+    added += inserted.length;
+  }
+  if (cands.length) await db.update(emailLists).set({ updatedAt: new Date() }).where(eq(emailLists.id, listId));
+  return added;
+}
+
+async function getListOr404(id: string, res: any) {
+  const [l] = await db.select().from(emailLists).where(eq(emailLists.id, id));
+  if (!l) {
+    res.status(404).json({ message: 'Lista no encontrada' });
+    return null;
+  }
+  return l;
+}
+
 async function refreshTotals(campaignId: string) {
   const [{ count }] = await db
     .select({ count: sql<number>`count(*)::int` })
@@ -494,6 +567,136 @@ export function registerCampaignRoutes(app: Express) {
   app.delete('/api/campanas/templates/:id', requireAuth, requireCampaigns, async (req, res) => {
     try {
       await db.delete(emailCampaignTemplates).where(eq(emailCampaignTemplates.id, req.params.id));
+      res.json({ ok: true });
+    } catch (e: any) {
+      res.status(500).json({ message: e?.message });
+    }
+  });
+
+  // ── Listas guardadas ──────────────────────────────────────────
+  // Van ANTES de /api/campanas/:id: si no, Express toma "listas" como id de campaña.
+  app.get('/api/campanas/listas', requireAuth, requireCampaigns, async (_req, res) => {
+    try {
+      const rows = await db
+        .select({
+          id: emailLists.id,
+          name: emailLists.name,
+          description: emailLists.description,
+          archived: emailLists.archived,
+          createdAt: emailLists.createdAt,
+          updatedAt: emailLists.updatedAt,
+          memberCount: sql<number>`(SELECT count(*)::int FROM email_list_members m WHERE m.list_id = ${emailLists.id})`,
+        })
+        .from(emailLists)
+        .orderBy(emailLists.name);
+      res.json(rows);
+    } catch (e: any) {
+      res.status(500).json({ message: e?.message || 'Error al listar las listas' });
+    }
+  });
+
+  // Crea una lista. Con fromCampaignId la llena con los destinatarios de esa campaña.
+  app.post('/api/campanas/listas', requireAuth, requireCampaigns, async (req: any, res) => {
+    try {
+      const name = String(req.body?.name || '').trim();
+      if (!name) return res.status(400).json({ message: 'El nombre es requerido' });
+      const description = String(req.body?.description || '').trim() || null;
+      const [list] = await db
+        .insert(emailLists)
+        .values({ name: name.slice(0, 120), description, createdBy: req.user?.id })
+        .returning();
+      let added = 0;
+      if (req.body?.fromCampaignId) {
+        const cands = await candidatesFor({ source: 'campana', campaignId: req.body.fromCampaignId }, 'lista');
+        added = await addMembersToList(list.id, cands);
+      }
+      res.status(201).json({ ...list, memberCount: added, added });
+    } catch (e: any) {
+      res.status(400).json({ message: e?.message || 'Datos inválidos' });
+    }
+  });
+
+  app.get('/api/campanas/listas/:listId', requireAuth, requireCampaigns, async (req, res) => {
+    try {
+      const list = await getListOr404(req.params.listId, res);
+      if (!list) return;
+      const members = await db
+        .select()
+        .from(emailListMembers)
+        .where(eq(emailListMembers.listId, list.id))
+        .orderBy(desc(emailListMembers.createdAt))
+        .limit(5000);
+      const [{ count }] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(emailListMembers)
+        .where(eq(emailListMembers.listId, list.id));
+      res.json({ list: { ...list, memberCount: count }, members });
+    } catch (e: any) {
+      res.status(500).json({ message: e?.message });
+    }
+  });
+
+  app.patch('/api/campanas/listas/:listId', requireAuth, requireCampaigns, async (req, res) => {
+    try {
+      const list = await getListOr404(req.params.listId, res);
+      if (!list) return;
+      const patch: any = { updatedAt: new Date() };
+      if ('name' in (req.body || {})) {
+        const name = String(req.body.name || '').trim();
+        if (!name) return res.status(400).json({ message: 'El nombre es requerido' });
+        patch.name = name.slice(0, 120);
+      }
+      if ('description' in (req.body || {})) patch.description = String(req.body.description || '').trim() || null;
+      const [row] = await db.update(emailLists).set(patch).where(eq(emailLists.id, list.id)).returning();
+      res.json(row);
+    } catch (e: any) {
+      res.status(400).json({ message: e?.message });
+    }
+  });
+
+  // Las listas no se borran: archivar las saca de la vista y de "Mis listas".
+  app.post('/api/campanas/listas/:listId/archive', requireAuth, requireCampaigns, async (req, res) => {
+    try {
+      const list = await getListOr404(req.params.listId, res);
+      if (!list) return;
+      const archived = req.body?.archived !== false;
+      const [row] = await db
+        .update(emailLists)
+        .set({ archived, updatedAt: new Date() })
+        .where(eq(emailLists.id, list.id))
+        .returning();
+      res.json(row);
+    } catch (e: any) {
+      res.status(500).json({ message: e?.message });
+    }
+  });
+
+  // Agrega correos a la lista con las mismas fuentes que la audiencia de una campaña.
+  app.post('/api/campanas/listas/:listId/members', requireAuth, requireCampaigns, async (req, res) => {
+    try {
+      const list = await getListOr404(req.params.listId, res);
+      if (!list) return;
+      if (req.body?.source === 'lista' && req.body?.listId === list.id) {
+        return res.status(400).json({ message: 'No se puede agregar una lista a sí misma.' });
+      }
+      const cands = await candidatesFor(req.body, 'lista');
+      const added = cands.length ? await addMembersToList(list.id, cands) : 0;
+      const [{ count }] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(emailListMembers)
+        .where(eq(emailListMembers.listId, list.id));
+      res.json({ added, total: count });
+    } catch (e: any) {
+      res.status(400).json({ message: e?.message });
+    }
+  });
+
+  // Saca un correo de la lista. El contacto sigue existiendo en su módulo de origen.
+  app.delete('/api/campanas/listas/:listId/members/:mid', requireAuth, requireCampaigns, async (req, res) => {
+    try {
+      await db
+        .delete(emailListMembers)
+        .where(and(eq(emailListMembers.listId, req.params.listId), eq(emailListMembers.id, req.params.mid)));
       res.json({ ok: true });
     } catch (e: any) {
       res.status(500).json({ message: e?.message });
@@ -639,11 +842,7 @@ export function registerCampaignRoutes(app: Express) {
   // Previsualiza cuántos destinatarios resultarían de una fuente (sin insertar).
   app.post('/api/campanas/audience/preview', requireAuth, requireCampaigns, async (req, res) => {
     try {
-      const { source, ...params } = req.body || {};
-      let cands: Candidate[];
-      if (source === 'manual') cands = parseManualList(params?.raw || '');
-      else if (source === 'selection') cands = parseSelection(params?.items);
-      else cands = await resolveCandidates(source, params);
+      const cands = await candidatesFor(req.body);
       res.json({ count: cands.length, sample: cands.slice(0, 20) });
     } catch (e: any) {
       res.status(400).json({ message: e?.message });
@@ -654,11 +853,9 @@ export function registerCampaignRoutes(app: Express) {
   // Devuelve el total real y una página acotada (el picker no puede pintar 20k filas).
   app.post('/api/campanas/audience/list', requireAuth, requireCampaigns, async (req, res) => {
     try {
-      const { source, limit, ...params } = req.body || {};
+      const { limit, ...body } = req.body || {};
       const max = Math.min(Number(limit) || 300, 1000);
-      let cands: Candidate[];
-      if (source === 'manual') cands = parseManualList(params?.raw || '');
-      else cands = await resolveCandidates(source, params);
+      const cands = await candidatesFor(body);
       res.json({ total: cands.length, truncated: cands.length > max, items: cands.slice(0, max) });
     } catch (e: any) {
       res.status(400).json({ message: e?.message });
@@ -673,11 +870,7 @@ export function registerCampaignRoutes(app: Express) {
       if (['sending', 'sent'].includes(campaign.status)) {
         return res.status(409).json({ message: 'La campaña ya fue enviada; no se pueden agregar destinatarios.' });
       }
-      const { source, ...params } = req.body || {};
-      let cands: Candidate[];
-      if (source === 'manual') cands = parseManualList(params?.raw || '');
-      else if (source === 'selection') cands = parseSelection(params?.items);
-      else cands = await resolveCandidates(source, params);
+      const cands = await candidatesFor(req.body);
 
       if (cands.length === 0) return res.json({ added: 0, total: campaign.totalRecipients });
 

@@ -782,6 +782,33 @@ export async function bootstrapDatabase(): Promise<void> {
     // SELECT, así que debe existir antes de servir tráfico de campañas.
     await db.execute(sql`ALTER TABLE email_campaign_recipients ADD COLUMN IF NOT EXISTS source_detail VARCHAR`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS "IDX_email_campaign_recipients_source" ON email_campaign_recipients (source)`);
+    // Ver migrations/102_email_lists.sql — listas de correos guardadas.
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS email_lists (
+        id VARCHAR PRIMARY KEY DEFAULT gen_random_uuid(),
+        name VARCHAR NOT NULL,
+        description TEXT,
+        archived BOOLEAN NOT NULL DEFAULT false,
+        created_by VARCHAR,
+        created_at TIMESTAMP NOT NULL DEFAULT now(),
+        updated_at TIMESTAMP NOT NULL DEFAULT now()
+      )
+    `);
+    await db.execute(sql`CREATE INDEX IF NOT EXISTS "IDX_email_lists_archived" ON email_lists (archived)`);
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS email_list_members (
+        id VARCHAR PRIMARY KEY DEFAULT gen_random_uuid(),
+        list_id VARCHAR NOT NULL,
+        email VARCHAR NOT NULL,
+        name VARCHAR,
+        source VARCHAR NOT NULL DEFAULT 'manual',
+        source_id VARCHAR,
+        source_detail VARCHAR,
+        created_at TIMESTAMP NOT NULL DEFAULT now()
+      )
+    `);
+    await db.execute(sql`CREATE INDEX IF NOT EXISTS "IDX_email_list_members_list" ON email_list_members (list_id)`);
+    await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS "email_list_members_list_email_unique" ON email_list_members (list_id, email)`);
 
     // 15.1. Etiquetas libres del cliente en seguimiento (JSON array en texto).
     // Drizzle enumera todas las columnas del schema en cada SELECT, así que
