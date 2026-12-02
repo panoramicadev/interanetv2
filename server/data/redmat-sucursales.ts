@@ -4,6 +4,8 @@
  * "PREFIJOS" del archivo "DETALLE REDMAT.xlsx".
  *
  * Son 17, no 18: los prefijos saltan de 011 a 016 y de 023 a 028, entre otros.
+ * Después se sumaron Aceros Temuco (040), Comercial El Alto (001), Surco 2 (012)
+ * y Ferrimat 2 (041), que no venían en la hoja.
  *
  * El `prefijo` es con lo que la sucursal numera sus órdenes de compra y es el
  * único dato que la separa de sus hermanas: toda la cadena factura con el RUT
@@ -42,4 +44,18 @@ export const REDMAT_SUCURSALES: SucursalCadena[] = [
   { prefijo: '033', nombre: 'FERRETERIA MOLL VALDIVIA',       comuna: 'VALDIVIA',                  direccion: 'Chacabuco 765',                                          email: 'mollpach@hotmail.com',             vendedor: 'CLC' },
   { prefijo: '036', nombre: 'EL SURCO MELIPEUCO',             comuna: 'MELIPEUCO',                 direccion: 'Av Pedro Aguirre Cerda 536',                             email: 'gerencia@ferreteriaelsurco.cl',    vendedor: 'PSV' },
   { prefijo: '039', nombre: 'EL SURCO CUNCO',                 comuna: 'CUNCO',                     direccion: 'Av Llaima 645, Cunco',                                   email: 'gerencia@ferreteriaelsurco.cl',    vendedor: 'PSV' },
+  // Agregada el 2 de diciembre de 2026, fuera de la hoja original: sus órdenes 040
+  // de noviembre dicen "SOCIEDAD COMERCIAL ACEROS TEMUCO - DESPACHAR A: CALLE ZIEM
+  // 1871, TEMUCO". El nombre va corto a propósito: "SOCIEDAD COMERCIAL ACEROS
+  // TEMUCO LTDA" es además cliente directo (77394284-6), y con el mismo nombre sus
+  // compras propias se sumarían a REDMAT en los informes, que agrupan por nombre.
+  { prefijo: '040', nombre: 'ACEROS TEMUCO',                  comuna: 'TEMUCO',                    direccion: 'Calle Ziem 1871, Temuco',                                email: null,                               vendedor: 'PSV' },
+  // Nombres dados el 2 de diciembre de 2026 para las órdenes que quedaban sin
+  // ferretería. Dirección y vendedor no vinieron con el nombre: 012 despacha a la
+  // dirección de El Surco Melipeuco y 041 lleva los datos de Ferrimat; El Alto
+  // queda sin vendedor ni dirección (sus órdenes despachan a una bodega de
+  // terceros en Pudahuel), para completar desde el panel.
+  { prefijo: '001', nombre: 'COMERCIAL EL ALTO',              comuna: '',                          direccion: '',                                                       email: null,                               vendedor: null },
+  { prefijo: '012', nombre: 'SURCO 2',                        comuna: 'MELIPEUCO',                 direccion: 'Av Pedro Aguirre Cerda 536',                             email: 'gerencia@ferreteriaelsurco.cl',    vendedor: 'PSV' },
+  { prefijo: '041', nombre: 'FERRIMAT 2',                     comuna: 'SAN PEDRO DE LA PAZ',       direccion: '',                                                       email: 'solave@cferrimat.cl',              vendedor: 'OSA' },
 ];
