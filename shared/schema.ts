@@ -1381,6 +1381,10 @@ export type InsertCommissionExclusion = typeof commissionExclusions.$inferInsert
 // % por defecto del vendedor (commission_settings). Poner 0 equivale a excluir.
 // override_type = 'client'   → value = nokoen (nombre del cliente)
 // override_type = 'document' → value = idmaeedo (id del documento/factura)
+// override_type = 'cadena'   → value = casa matriz ("REDMAT SPA"): % que cobra
+//                              el dueño de la cuenta sobre lo que OTROS
+//                              vendedores le venden a esa cadena
+//                              (ver server/commissions.ts, CADENA_NOMBRES_CTE).
 // Prioridad al calcular una línea: documento > cliente > % del vendedor.
 export const commissionOverrides = pgTable("commission_overrides", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

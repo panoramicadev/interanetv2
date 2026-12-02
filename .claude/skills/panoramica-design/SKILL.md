@@ -441,6 +441,38 @@ de Área del Panel de Trabajo.
 Fila `flex ... justify-between`: los filtros a la **izquierda**; a la **derecha**,
 el badge contador. No dejar el contador solo flotando: aprovechar el ancho.
 
+**Período rápido (Mes actual / Mes anterior / Este año), dic-2026:** pastilla blanca
+con el mismo molde que las de filtro (`bg-white border-slate-200/70 rounded-2xl
+shadow-sm p-1.5`), con `data-sin-brillo`; opción activa en naranjo suave
+(`bg-orange-50 text-[#fd6301]`), las demás `text-slate-600 hover:text-[#fd6301]`.
+El riel gris (`bg-slate-100/70` + activa blanca) quedó como diseño anterior. La
+fila va `items-stretch` para que todas las pastillas midan lo mismo.
+
+**Sin tarjeta alrededor** (corrección del usuario, dic-2026, en Comisiones): las
+pastillas van sueltas sobre el fondo blanco. Envolverlas en una `Card` con borde
+suma una línea que sobra. Un rango de fechas también va como pastilla: ícono
+`CalendarDays` naranjo, micro-label `PERÍODO` y las dos fechas sin borde dentro.
+
+### Títulos de columna con explicación (dic-2026)
+El título que tiene una explicación al pasar el mouse va **sin subrayado punteado**
+(corrección del usuario en Comisiones): solo `cursor-help`.
+
+### Fila de cinco tarjetas KPI (dic-2026)
+Cinco en fila solo desde `min-[1400px]`: a 1280 una cifra de nueve dígitos se corta.
+Por debajo van de a tres y la última toma dos columnas, para que no quede hueco.
+**En celular, la cifra que se viene a buscar va primera** (en Comisiones, el "Total a
+pagar"): `order-first lg:order-none`, a todo el ancho (`col-span-2`). En escritorio
+conserva su lugar al final.
+**Todas del mismo alto y con el contenido centrado** (corrección del usuario en
+Comisiones, dic-2026): la grilla lleva `auto-rows-fr`, la tarjeta `h-full` y el
+contenido `flex flex-col items-center justify-center text-center`.
+
+### Grupo de filas dentro de una tabla (cadena REDMAT, dic-2026)
+Para marcar hasta dónde llega un grupo desplegable (la cadena y sus ferreterías):
+**marco naranjo de marca, sin fondo naranjo** — `border-2 border-[#fd6301]` (2px; 3px se vio muy grueso) en
+un `<tbody>` propio del grupo (la tabla tiene que ir en `border-collapse`). El
+fondo naranjo en cada fila se probó y se descartó: cansaba y no marcaba el borde.
+
 ### Encabezado de módulo en celular (Panel de Trabajo, ago-2026)
 
 Orden fijado por el usuario, de arriba hacia abajo:

@@ -136,10 +136,41 @@ function tramosDeComision(item: any, documentos: any[]) {
   for (const d of documentos) {
     porPct.set(d.effectivePct, (porPct.get(d.effectivePct) ?? 0) + d.marginAdjusted);
   }
-  return Array.from(porPct.entries())
-    .map(([pct, base]) => ({ pct, base, especial: pct !== item.commissionPct }))
+  const propios = Array.from(porPct.entries())
+    .map(([pct, base]) => ({
+      pct, base, especial: pct !== item.commissionPct,
+      etiqueta: pct !== item.commissionPct ? `COMISION ESPECIAL ${pct}%` : "COMISION",
+    }))
     .filter((t) => !t.especial || Math.round(t.base) !== 0)
     .sort((a, b) => Number(a.especial) - Number(b.especial) || b.pct - a.pct);
+  // Ventas de su cadena hechas por otros vendedores (REDMAT): tramo aparte,
+  // aunque el % coincida con uno propio, para que se lea de dónde sale.
+  const deCadena = ((item.cadenaTramos || []) as any[])
+    .filter((t) => Math.round(t.marginAdjusted) !== 0)
+    .map((t) => ({
+      pct: t.pct, base: t.marginAdjusted, especial: true,
+      etiqueta: `COMISION ${t.cadena} OTROS VEND. ${t.pct}%`,
+    }));
+  // El Bono Meta NO va acá: es aparte de la comisión (ver la liquidación).
+  return [...propios, ...deCadena];
+}
+
+/** "0.8" → "0,8%" */
+const pctTexto = (n: number) => `${String(n).replace(".", ",")}%`;
+const pesos = (n: number | null | undefined) => `$${Math.round(n ?? 0).toLocaleString("es-CL")}`;
+
+/** Detalle del Bono Meta en una línea, igual que el pie del detalle en pantalla. */
+function textoBono(b: any): string {
+  const conMeta = ((b?.meses || []) as any[]).filter((m) => m.meta);
+  if (conMeta.length === 0) return "Bono Meta: sin meta de ferreterías cargada para el período";
+  if (b.meses.length === 1) {
+    const m = b.meses[0];
+    const c = (m.cumplimiento ?? 0).toFixed(1).replace(".", ",");
+    return `Bono Meta: Meta Ferreterías sin su código ${pesos(m.ventas)} de ${pesos(m.meta)} (${c}%) · `
+      + (m.pct > 0 ? `tramo ${pctTexto(m.pct)} sobre margen ajustado ${pesos(m.margenAjustado)}` : "no llega al 80%: sin bono");
+  }
+  const conBono = conMeta.filter((m) => m.bono > 0).length;
+  return `Bono Meta: ${conBono} de ${conMeta.length} meses con bono · Meta Ferreterías sin su código ${pesos(b.total.ventas)} de ${pesos(b.total.meta)}`;
 }
 
 /** Hoja de liquidación de un vendedor, calcada del formato en papel. */
@@ -250,6 +281,53 @@ function agregarHojaLiquidacion(
   ws.getRow(filaResumen).height = 15.6;
   ws.getRow(filaValores).height = 15.6;
 
+  // ── Lo mismo que la fila del vendedor en pantalla (pedido del usuario,
+  //    dic-2026): flete, margen ajustado, % y lo que se paga, con el bono
+  //    aparte cuando tiene uno. Mismo estilo de cuadro que el de arriba. ──
+  const encabezado = (filaE: number, textos: string[]) => textos.forEach((texto, i) => {
+    const c = ws.getCell(filaE, i + 5);
+    c.value = texto;
+    c.font = { name: "Arial Narrow", size: 9, bold: true };
+    c.alignment = { horizontal: "center" };
+    c.border = BORDE_FINO;
+  });
+  const valores = (filaV: number, celdas: [any, string][]) => celdas.forEach(([valor, fmt], i) => {
+    const c = ws.getCell(filaV, i + 5);
+    c.value = valor;
+    c.numFmt = fmt;
+    c.font = { name: "Arial", size: 11, bold: true };
+    c.border = BORDE_FINO;
+  });
+
+  const filaFleteE = filaValores + 2;
+  const filaFleteV = filaFleteE + 1;
+  encabezado(filaFleteE, ["FLETE COBRADO", "REG. FLETE", "MARGEN AJUSTADO", "% COMISION"]);
+  valores(filaFleteV, [
+    [filaVendedor ? F(`Resumen!$F$${filaVendedor}`, item.fleteCobrado) : round(item.fleteCobrado), MONEDA],
+    // La regularización resta: va en negativo, igual que el "− $" de la pantalla
+    [filaVendedor ? F(`-Resumen!$H$${filaVendedor}`, -item.fleteDeficit) : -round(item.fleteDeficit), MONEDA],
+    [F(`G${filaValores}+F${filaFleteV}`, item.marginAdjusted), MONEDA],
+    [filaVendedor ? F(`Resumen!$J$${filaVendedor}/100`, item.commissionPct / 100) : item.commissionPct / 100, PORCENTAJE],
+  ]);
+
+  const tieneBono = !!item.bonoMeta && ((item.bonoMeta.meses || []) as any[]).some((m: any) => m.meta);
+  const filaPagoE = filaFleteV + 2;
+  const filaPagoV = filaPagoE + 1;
+  encabezado(filaPagoE, tieneBono ? ["COMISION", "BONO META", "TOTAL A PAGAR"] : ["COMISION", "TOTAL A PAGAR"]);
+  // Los valores se completan más abajo, cuando ya se sabe en qué fila quedan
+  // la comisión y el bono (las fórmulas apuntan a esas filas).
+  let filaDetalleBono = 0;
+  if (tieneBono) {
+    filaDetalleBono = filaPagoV + 1;
+    ws.mergeCells(filaDetalleBono, 5, filaDetalleBono, 8);
+    const c = ws.getCell(filaDetalleBono, 5);
+    c.value = textoBono(item.bonoMeta);
+    c.font = { name: "Arial", size: 8 };
+    c.alignment = { wrapText: true, vertical: "top" };
+    ws.getRow(filaDetalleBono).height = 24;
+  }
+  for (const f of [filaFleteE, filaFleteV, filaPagoE, filaPagoV]) ws.getRow(f).height = 15.6;
+
   // ── Comisión y semana corrida ──
   // La base es el margen AJUSTADO por flete (lo mismo que la pantalla), y se
   // separa por % efectivo: una fila con el % del vendedor y una por cada %
@@ -257,10 +335,10 @@ function agregarHojaLiquidacion(
   // vendedor y no cuadraba con "Comisión a pagar" si había especiales.
   const grande = { name: "Arial", size: 12, bold: true };
   const tramos = tramosDeComision(item, documentos);
-  const filaPrimerTramo = filaValores + 2;
+  const filaPrimerTramo = (filaDetalleBono || filaPagoV) + 2;
   tramos.forEach((t, i) => {
     const f = filaPrimerTramo + i;
-    ws.getCell(f, 4).value = t.especial ? `COMISION ESPECIAL ${t.pct}%` : "COMISION";
+    ws.getCell(f, 4).value = t.etiqueta;
     ws.getCell(f, 5).value = round(t.base);
     // El % general sigue saliendo del Resumen: cambiarlo ahí mueve esta hoja.
     ws.getCell(f, 6).value = !t.especial && filaVendedor
@@ -303,8 +381,43 @@ function agregarHojaLiquidacion(
   for (let f = filaPrimerTramo; f <= ultimoTramo; f++) ws.getCell(f, 6).numFmt = PORCENTAJE;
   ws.getCell(filaSemana, 6).numFmt = "0";
 
+  // ── Bono Meta: aparte de la comisión (pedido del usuario, dic-2026) ──
+  // Una fila por mes con meta: base = margen ajustado de Ferreterías sin las
+  // ventas del vendedor, % del tramo alcanzado (0 si no llegó al 80%). No entra
+  // en la semana corrida, que se calcula solo sobre la comisión.
+  const mesesBono = ((item.bonoMeta?.meses || []) as any[]).filter((m) => m.meta);
+  let ultimaFila = filaSemana;
+  mesesBono.forEach((m, i) => {
+    const f = filaSemana + 1 + i;
+    const base = Math.max(0, round(m.margenAjustado));
+    ws.getCell(f, 4).value = `BONO META ${m.mes} (${Math.round(m.cumplimiento ?? 0)}% META)`;
+    ws.getCell(f, 5).value = base;
+    ws.getCell(f, 6).value = m.pct / 100;
+    ws.getCell(f, 7).value = F(`E${f}*F${f}`, base * (m.pct / 100));
+    for (let col = 4; col <= 7; col++) ws.getCell(f, col).font = grande;
+    ws.getCell(f, 5).numFmt = MONEDA;
+    ws.getCell(f, 6).numFmt = PORCENTAJE;
+    ws.getCell(f, 7).numFmt = MONEDA;
+    ws.getRow(f).height = 15.6;
+    ultimaFila = f;
+  });
+
+  // Cuadro "lo que se paga": la comisión sale de la fila de comisión de abajo y
+  // el bono de sus filas; solo el TOTAL A PAGAR los junta (igual que la pantalla).
+  const celdaComision: [any, string] = [F(`G${filaComision}`, comision), MONEDA];
+  if (tieneBono) {
+    const bono = round(item.bonoAmount ?? 0);
+    valores(filaPagoV, [
+      celdaComision,
+      [F(`SUM(G${filaSemana + 1}:G${ultimaFila})`, bono), MONEDA],
+      [F(`E${filaPagoV}+F${filaPagoV}`, comision + bono), MONEDA],
+    ]);
+  } else {
+    valores(filaPagoV, [celdaComision, [F(`E${filaPagoV}`, comision), MONEDA]]);
+  }
+
   // ── Firmas ──
-  const filaFirmas = filaSemana + 10;
+  const filaFirmas = ultimaFila + 10;
   const firma = (col: number, ancho: number, colTexto: number, texto: string) => {
     for (let i = 0; i < ancho; i++) {
       const c = ws.getCell(filaFirmas, col + i);
@@ -560,6 +673,7 @@ export async function buildCommissionWorkbook(data: any, salesperson?: string): 
   // % del vendedor: ese vendedor se queda con el valor del servidor.
   const comisionPorFormula = (it: any) => {
     const conPropio =
+      (it.cadenaTramos?.length ?? 0) > 0 ||
       clients.some((c) => c.salesperson === it.salesperson && c.overridePct != null) ||
       documents.some((d) => d.salesperson === it.salesperson && d.overridePct != null);
     return !conPropio && Math.abs(it.marginAdjusted * it.commissionPct / 100 - it.commissionRaw) < 1;
@@ -585,6 +699,9 @@ export async function buildCommissionWorkbook(data: any, salesperson?: string): 
           ? F(refs.comision.get(it.salesperson)!, it.commissionRaw)
           : round(it.commissionRaw),
       commissionAmount: F(`MAX(0,K${r})`, it.commissionAmount),
+      // Bono aparte; solo se junta con la comisión en el total a pagar
+      bonoAmount: round(it.bonoAmount ?? 0),
+      totalAPagar: F(`L${r}+M${r}`, it.totalAPagar ?? it.commissionAmount),
     } as any;
   });
   const totales = items.reduce(
@@ -598,9 +715,11 @@ export async function buildCommissionWorkbook(data: any, salesperson?: string): 
       marginAdjusted: acc.marginAdjusted + it.marginAdjusted,
       commissionRaw: acc.commissionRaw + it.commissionRaw,
       commissionAmount: acc.commissionAmount + it.commissionAmount,
+      bonoAmount: acc.bonoAmount + (it.bonoAmount ?? 0),
+      totalAPagar: acc.totalAPagar + (it.totalAPagar ?? it.commissionAmount),
     }),
     { netRevenue: 0, netCost: 0, netMargin: 0, fleteCobrado: 0, fleteObjetivo: 0,
-      fleteDeficit: 0, marginAdjusted: 0, commissionRaw: 0, commissionAmount: 0 },
+      fleteDeficit: 0, marginAdjusted: 0, commissionRaw: 0, commissionAmount: 0, bonoAmount: 0, totalAPagar: 0 },
   );
   const rt = filaTotalResumen;
   const sumaHasta = (col: string) => `SUM(${col}${FILA_1}:${col}${rt - 1})`;
@@ -620,6 +739,8 @@ export async function buildCommissionWorkbook(data: any, salesperson?: string): 
     commissionPct: "",
     commissionRaw: F(sumaHasta("K"), totales.commissionRaw),
     commissionAmount: F(sumaHasta("L"), totales.commissionAmount),
+    bonoAmount: F(sumaHasta("M"), totales.bonoAmount),
+    totalAPagar: F(sumaHasta("N"), totales.totalAPagar),
   } as any);
 
   const hojaResumen = agregarHojaDetalle(wb, "Resumen", [
@@ -635,6 +756,8 @@ export async function buildCommissionWorkbook(data: any, salesperson?: string): 
     { header: "% Comisión", key: "commissionPct", width: 12 },
     { header: "Comisión calculada", key: "commissionRaw", width: 18, style: { numFmt: MONEDA } },
     { header: "Comisión a pagar", key: "commissionAmount", width: 16, style: { numFmt: MONEDA } },
+    { header: "Bono Meta", key: "bonoAmount", width: 14, style: { numFmt: MONEDA } },
+    { header: "Total a pagar", key: "totalAPagar", width: 16, style: { numFmt: MONEDA } },
   ], resumen, [10]);
   // La fila TOTAL no lleva % de vendedor: no es una entrada.
   hojaResumen.getCell(rt, 10).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFFFFF" } };
