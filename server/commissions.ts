@@ -61,7 +61,7 @@ import { requireAuth } from "./auth";
 import { requirePermission } from "./permissions";
 import { LINE_COST_EXPR } from "./costo-linea";
 import { buildCommissionWorkbook } from "./commissions-excel";
-import { marcarCadenas } from "./utils/sucursal-por-prefijo";
+import { marcarCadenas, nombreCortoCadena } from "./utils/sucursal-por-prefijo";
 
 // Documentos que forman la base: facturas menos notas de crédito.
 const BASE_TIDOS = sql`fv."tido" IN ('FCV', 'NCV')`;
@@ -102,6 +102,64 @@ const fleteDeficitExpr = (revenue: any, objetivo: any, cobrado: any) => sql`(
     ELSE LEAST(0, ${objetivo} - ${cobrado})
   END
 )`;
+
+/**
+ * Comisión por cadena sobre ventas de OTROS vendedores (dic-2026).
+ *
+ * Caso REDMAT: Daniel Hermosilla lleva la cuenta, pero también le venden
+ * Pablo Soto, Claudio López y otros. Cada uno cobra su propia comisión por lo
+ * que vende (con su regla por cliente), y además el dueño de la cuenta cobra
+ * un % sobre esas ventas ajenas. Se guarda como una regla más en
+ * commission_overrides: override_type = 'cadena', value = nombre de la casa
+ * matriz ("REDMAT SPA"), salesperson_name = el dueño de la cuenta.
+ *
+ * Alcanza a la casa matriz y a todas sus ferreterías por prefijo, y la base es
+ * la misma que la de cualquier comisión: el margen ajustado por flete de cada
+ * documento. Las ventas del propio dueño no entran acá: esas ya le pagan con
+ * su % normal.
+ *
+ * Fragmento de CTE (sin coma inicial): una fila por dueño × nombre de cliente.
+ */
+const CADENA_NOMBRES_CTE = sql`
+  cadena_nombres AS (
+    SELECT DISTINCT o.salesperson_name AS owner, o.value AS matriz, o.commission_pct AS pct, n.nombre
+    FROM commission_overrides o
+    JOIN clients m
+      ON m.parent_client_id IS NULL
+     AND UPPER(btrim(m.nokoen)) = UPPER(btrim(o.value))
+    CROSS JOIN LATERAL (
+      SELECT m.nokoen AS nombre
+      UNION
+      SELECT s.nokoen FROM clients s
+      WHERE s.parent_client_id = m.id AND s.oc_prefix IS NOT NULL
+    ) n
+    WHERE o.override_type = 'cadena'
+  )
+`;
+
+/**
+ * Casas matrices de cadenas con ferreterías por prefijo: nombre en mayúsculas →
+ * nombre corto ("REDMAT SPA" → "REDMAT"). Si falla, mapa vacío: una etiqueta
+ * no puede tumbar el detalle de comisiones.
+ */
+async function matricesDeCadena(): Promise<Map<string, string>> {
+  try {
+    const r = await db.execute(sql`
+      SELECT DISTINCT m.nokoen AS matriz
+      FROM clients m
+      JOIN clients s ON s.parent_client_id = m.id AND s.oc_prefix IS NOT NULL
+      WHERE m.parent_client_id IS NULL
+    `);
+    const mapa = new Map<string, string>();
+    for (const f of (r.rows || []) as Array<{ matriz: string }>) {
+      if (f.matriz) mapa.set(f.matriz.trim().toUpperCase(), nombreCortoCadena(f.matriz));
+    }
+    return mapa;
+  } catch (e) {
+    console.warn("[comisiones] No se pudieron leer las casas matrices:", e);
+    return new Map();
+  }
+}
 
 // ─── Tablas en runtime (deploy de migraciones no confiable) ───
 
@@ -199,6 +257,148 @@ function parseDateRange(query: any): { startDate: string; endDate: string } {
     endDate = `${y}-${m}-${String(lastDay).padStart(2, "0")}`;
   }
   return { startDate, endDate };
+}
+
+// ─── Bono Meta (dic-2026) ───
+
+/**
+ * Bono Meta de Daniel Hermosilla, definido con el usuario el 2026-12-02:
+ *   - Se mide con las ventas del segmento FERRETERIAS que NO llevan su código
+ *     de vendedor (lo que vende el resto del equipo en su segmento).
+ *   - Meta del bono = meta del segmento FERRETERIAS − meta personal de Daniel,
+ *     las dos tal como están cargadas en Metas (tabla goals) para ese mes.
+ *   - Tramos por cumplimiento: más de 80% → 0,8%; más de 90% → 0,9%;
+ *     100% o más → 1%. El % se aplica sobre el MARGEN AJUSTADO de esas mismas
+ *     ventas (margen − regularización de flete, igual que en las comisiones).
+ *   - Se suma a la comisión a pagar del vendedor.
+ * Se calcula mes a mes: si el período toma varios meses, cada uno con su meta
+ * y su tramo, y el bono es la suma.
+ */
+const BONO_META = {
+  salesperson: "DANIEL HERMOSILLA DEMIAN",
+  segmento: "FERRETERIAS",
+} as const;
+
+function tramoBono(cumplimiento: number): number {
+  if (cumplimiento >= 100) return 1;
+  if (cumplimiento > 90) return 0.9;
+  if (cumplimiento > 80) return 0.8;
+  return 0;
+}
+
+export interface BonoMetaMes {
+  mes: string;               // YYYY-MM
+  metaSegmento: number | null;
+  metaVendedor: number | null;
+  meta: number | null;       // metaSegmento − metaVendedor (null si falta la del segmento)
+  ventas: number;            // FCV − NCV del segmento sin el código del vendedor
+  margenAjustado: number;
+  cumplimiento: number | null; // % (null sin meta)
+  pct: number;               // % del bono que corresponde (0, 0.8, 0.9 o 1)
+  bono: number;
+}
+export interface BonoMeta {
+  salesperson: string;
+  segmento: string;
+  meses: BonoMetaMes[];
+  total: { ventas: number; meta: number; margenAjustado: number; bono: number; cumplimiento: number | null };
+}
+
+/** Meses (YYYY-MM) que toca el rango, del primero al último. */
+function mesesDelRango(startDate: string, endDate: string): string[] {
+  const meses: string[] = [];
+  let [y, m] = startDate.slice(0, 7).split("-").map(Number);
+  const [yFin, mFin] = endDate.slice(0, 7).split("-").map(Number);
+  while (y < yFin || (y === yFin && m <= mFin)) {
+    meses.push(`${y}-${String(m).padStart(2, "0")}`);
+    m++; if (m > 12) { m = 1; y++; }
+    if (meses.length > 120) break; // tope de seguridad
+  }
+  return meses;
+}
+
+export async function getBonoMeta(startDate: string, endDate: string): Promise<BonoMeta> {
+  const { salesperson, segmento } = BONO_META;
+  const ventasResult = await db.execute(sql`
+    WITH flete_doc AS (
+      SELECT fv."idmaeedo"::text AS document, SUM(COALESCE(fv."monto", 0)) AS flete_cobrado
+      FROM ventas.fact_ventas fv
+      WHERE ${BASE_TIDOS} AND ${IS_FLETE}
+        AND fv."idmaeedo" IS NOT NULL
+        AND fv."feemdo" >= ${startDate}::date AND fv."feemdo" <= ${endDate}::date
+      GROUP BY fv."idmaeedo"
+    ),
+    docs AS (
+      SELECT
+        to_char(fv."feemdo", 'YYYY-MM') AS mes,
+        fv."idmaeedo"::text AS document,
+        MAX(fv."nokoen") AS client,
+        SUM(fv."monto") AS revenue,
+        SUM(${COST_EXPR}) AS cost
+      FROM ${FACT_JOINS}
+      WHERE ${BASE_TIDOS}
+        AND fv."noruen" = ${segmento}
+        AND fv."nokofu" IS DISTINCT FROM ${salesperson}
+        AND fv."monto" IS NOT NULL
+        AND fv."idmaeedo" IS NOT NULL
+        AND ${NOT_FLETE}
+        AND fv."feemdo" >= ${startDate}::date AND fv."feemdo" <= ${endDate}::date
+      GROUP BY 1, 2
+    ),
+    rated AS (
+      SELECT d.*,
+        COALESCE(fd.flete_cobrado, 0) AS flete_cobrado,
+        COALESCE(fr_doc.flete_pct, fr_cli.flete_pct, ${DEFAULT_FLETE_RATE}) / 100.0 AS flete_rate
+      FROM docs d
+      LEFT JOIN flete_doc fd ON fd.document = d.document
+      LEFT JOIN commission_flete_rates fr_cli ON fr_cli.scope = 'client' AND fr_cli.value = d.client
+      LEFT JOIN commission_flete_rates fr_doc ON fr_doc.scope = 'document' AND fr_doc.value = d.document
+    )
+    SELECT mes,
+      SUM(revenue) AS ventas,
+      SUM(revenue - cost - ${fleteDeficitExpr(sql`revenue`, sql`revenue * flete_rate`, sql`flete_cobrado`)}) AS margen_aj
+    FROM rated
+    GROUP BY mes
+  `);
+  const meses = mesesDelRango(startDate, endDate);
+  const metasResult = await db.execute(sql`
+    SELECT period, type, amount
+    FROM goals
+    WHERE period IN (${sql.join(meses.map((m) => sql`${m}`), sql`, `)})
+      AND ((type = 'segment' AND target = ${segmento}) OR (type = 'salesperson' AND target = ${salesperson}))
+    -- Hay metas repetidas para un mismo mes en algunos casos: manda la última
+    -- que se editó (se recorre en orden y la última pisa a las anteriores).
+    ORDER BY updated_at NULLS FIRST, created_at NULLS FIRST
+  `);
+  const ventasPorMes = new Map<string, { ventas: number; margen: number }>();
+  for (const r of (ventasResult.rows || []) as any[]) {
+    ventasPorMes.set(String(r.mes), { ventas: num(r.ventas), margen: num(r.margen_aj) });
+  }
+  const metaSeg = new Map<string, number>();
+  const metaVen = new Map<string, number>();
+  for (const r of (metasResult.rows || []) as any[]) {
+    (r.type === "segment" ? metaSeg : metaVen).set(String(r.period), num(r.amount));
+  }
+
+  const detalle: BonoMetaMes[] = meses.map((mes) => {
+    const v = ventasPorMes.get(mes) ?? { ventas: 0, margen: 0 };
+    const metaSegmento = metaSeg.get(mes) ?? null;
+    const metaVendedor = metaVen.get(mes) ?? null;
+    const meta = metaSegmento == null ? null : metaSegmento - (metaVendedor ?? 0);
+    const cumplimiento = meta && meta > 0 ? (v.ventas / meta) * 100 : null;
+    const pct = cumplimiento == null ? 0 : tramoBono(cumplimiento);
+    // Sin bono sobre un margen negativo: el bono nunca descuenta comisión.
+    const bono = Math.max(0, v.margen) * pct / 100;
+    return { mes, metaSegmento, metaVendedor, meta, ventas: v.ventas, margenAjustado: v.margen, cumplimiento, pct, bono };
+  });
+  const total = detalle.reduce(
+    (a, d) => ({ ventas: a.ventas + d.ventas, meta: a.meta + (d.meta ?? 0), margenAjustado: a.margenAjustado + d.margenAjustado, bono: a.bono + d.bono }),
+    { ventas: 0, meta: 0, margenAjustado: 0, bono: 0 },
+  );
+  return {
+    salesperson, segmento, meses: detalle,
+    total: { ...total, cumplimiento: total.meta > 0 ? (total.ventas / total.meta) * 100 : null },
+  };
 }
 
 // ─── Consultas ───
@@ -305,21 +505,56 @@ export async function getCommissionSummary(startDate: string, endDate: string) {
         ON doc_ovr.salesperson_name = r.salesperson
        AND doc_ovr.override_type = 'document'
        AND doc_ovr.value = r.document
+    ),
+    ${CADENA_NOMBRES_CTE},
+    cadena_tramo AS (
+      -- Ventas de la cadena hechas por OTROS vendedores, por dueño de la cuenta
+      SELECT cn.owner, cn.matriz, cn.pct,
+        SUM(p.revenue) AS revenue,
+        SUM(p.margin_adj) AS margin_adj
+      FROM priced p
+      JOIN cadena_nombres cn
+        ON cn.nombre = p.client
+       AND p.salesperson <> cn.owner
+      GROUP BY cn.owner, cn.matriz, cn.pct
+    ),
+    cadena_extra AS (
+      SELECT owner AS salesperson,
+        SUM(revenue) AS revenue,
+        SUM(margin_adj) AS margin_adj,
+        SUM(margin_adj * pct / 100.0) AS commission,
+        json_agg(json_build_object(
+          'matriz', matriz, 'pct', pct, 'revenue', revenue, 'marginAdjusted', margin_adj
+        )) AS tramos
+      FROM cadena_tramo
+      GROUP BY owner
+    ),
+    own AS (
+      SELECT
+        salesperson,
+        SUM(revenue) AS net_revenue,
+        SUM(cost) AS net_cost,
+        SUM(flete_cobrado) AS flete_cobrado,
+        SUM(flete_objetivo) AS flete_objetivo,
+        SUM(flete_deficit) AS flete_deficit,
+        SUM(margin_adj) AS margin_adj,
+        SUM(margin_adj * eff_pct / 100.0) AS commission_amount,
+        SUM(line_count) AS line_count,
+        COUNT(DISTINCT CASE WHEN overridden THEN client END) AS overridden_client_count
+      FROM priced
+      GROUP BY salesperson
     )
     SELECT
-      salesperson,
-      SUM(revenue) AS net_revenue,
-      SUM(cost) AS net_cost,
-      SUM(flete_cobrado) AS flete_cobrado,
-      SUM(flete_objetivo) AS flete_objetivo,
-      SUM(flete_deficit) AS flete_deficit,
-      SUM(margin_adj) AS margin_adj,
-      SUM(margin_adj * eff_pct / 100.0) AS commission_amount,
-      SUM(line_count) AS line_count,
-      COUNT(DISTINCT CASE WHEN overridden THEN client END) AS overridden_client_count
-    FROM priced
-    GROUP BY salesperson
-    ORDER BY SUM(revenue) DESC
+      COALESCE(o.salesperson, ce.salesperson) AS salesperson,
+      o.net_revenue, o.net_cost, o.flete_cobrado, o.flete_objetivo, o.flete_deficit,
+      o.margin_adj, o.commission_amount, o.line_count, o.overridden_client_count,
+      ce.revenue AS cadena_revenue,
+      ce.margin_adj AS cadena_margin_adj,
+      ce.commission AS cadena_commission,
+      ce.tramos AS cadena_tramos
+    FROM own o
+    FULL OUTER JOIN cadena_extra ce ON ce.salesperson = o.salesperson
+    ORDER BY COALESCE(o.net_revenue, 0) DESC
   `);
 
   const rows = (result.rows || []) as any[];
@@ -338,9 +573,18 @@ export async function getCommissionSummary(startDate: string, endDate: string) {
     const fleteDeficit = num(r.flete_deficit);
     const marginAdjusted = num(r.margin_adj);
     const commissionPct = pctByName.get(r.salesperson) ?? 0;
+    // Comisión por ventas de su cadena hechas por otros vendedores (REDMAT)
+    const cadenaCommission = num(r.cadena_commission);
+    const cadenaTramos = ((r.cadena_tramos || []) as any[]).map((t) => ({
+      matriz: String(t.matriz),
+      cadena: nombreCortoCadena(String(t.matriz)),
+      pct: num(t.pct),
+      revenue: num(t.revenue),
+      marginAdjusted: num(t.marginAdjusted),
+    }));
     // Piso en 0: si las NC del período superan a las ventas la comisión da
     // negativa; se informa el valor crudo pero se paga 0 (no arrastra saldo).
-    const commissionRaw = num(r.commission_amount);
+    const commissionRaw = num(r.commission_amount) + cadenaCommission;
     const commissionAmount = Math.max(0, commissionRaw);
     return {
       salesperson: r.salesperson as string,
@@ -362,8 +606,30 @@ export async function getCommissionSummary(startDate: string, endDate: string) {
       commissionAmount,
       // Valor sin el piso en 0 (negativo = las NC se comieron la comisión)
       commissionRaw,
+      // Parte de la comisión que sale de ventas de su cadena hechas por otros
+      // (ya incluida en commissionAmount/commissionRaw).
+      cadenaCommission,
+      cadenaRevenue: num(r.cadena_revenue),
+      cadenaMarginAdjusted: num(r.cadena_margin_adj),
+      cadenaTramos,
+      // Bono Meta (solo el vendedor de BONO_META): se completa abajo
+      bonoMeta: null as BonoMeta | null,
+      bonoAmount: 0,
+      // Comisión + bono: lo único que junta los dos montos
+      totalAPagar: commissionAmount,
     };
   });
+
+  // Bono Meta: va APARTE de la comisión y solo se junta en el total a pagar
+  // (corrección del usuario, dic-2026: antes se sumaba dentro de la comisión).
+  // Tampoco pasa por el piso en 0: unas NC de más no se comen el bono.
+  const conBono = items.find((it) => it.salesperson === BONO_META.salesperson);
+  if (conBono) {
+    const bono = await getBonoMeta(startDate, endDate);
+    conBono.bonoMeta = bono;
+    conBono.bonoAmount = bono.total.bono;
+    conBono.totalAPagar = conBono.commissionAmount + bono.total.bono;
+  }
 
   // El total a pagar suma comisiones ya pisadas en 0: un vendedor en negativo
   // no le descuenta comisión a los demás.
@@ -377,9 +643,11 @@ export async function getCommissionSummary(startDate: string, endDate: string) {
       acc.marginAdjusted += it.marginAdjusted;
       acc.commissionAmount += it.commissionAmount;
       acc.commissionRaw += it.commissionRaw;
+      acc.bonoAmount += it.bonoAmount;
+      acc.totalAPagar += it.totalAPagar;
       return acc;
     },
-    { netRevenue: 0, netMargin: 0, fleteObjetivo: 0, fleteCobrado: 0, fleteDeficit: 0, marginAdjusted: 0, commissionAmount: 0, commissionRaw: 0 },
+    { netRevenue: 0, netMargin: 0, fleteObjetivo: 0, fleteCobrado: 0, fleteDeficit: 0, marginAdjusted: 0, commissionAmount: 0, commissionRaw: 0, bonoAmount: 0, totalAPagar: 0 },
   );
 
   return { startDate, endDate, items, totals };
@@ -597,16 +865,124 @@ export async function getSalespersonDetail(salesperson: string, startDate: strin
     };
   });
 
+  // Ventas de su cadena hechas por OTROS vendedores (ver CADENA_NOMBRES_CTE):
+  // una fila por ferretería × vendedor, con el flete calculado por documento.
+  const cadenaResult = await db.execute(sql`
+    WITH ${fleteDocCte},
+    ${CADENA_NOMBRES_CTE},
+    doc_base AS (
+      SELECT
+        cn.matriz,
+        cn.pct,
+        fv."nokoen" AS client,
+        fv."nokofu" AS vendedor,
+        fv."idmaeedo"::text AS document,
+        SUM(fv."monto") AS revenue,
+        SUM(${COST_EXPR}) AS cost
+      FROM ${FACT_JOINS}
+      JOIN cadena_nombres cn
+        ON cn.owner = ${salesperson}
+       AND cn.nombre = fv."nokoen"
+      WHERE ${BASE_TIDOS}
+        AND fv."nokofu" IS NOT NULL AND fv."nokofu" != ''
+        AND fv."nokofu" <> ${salesperson}
+        AND fv."monto" IS NOT NULL
+        AND fv."idmaeedo" IS NOT NULL
+        AND ${NOT_FLETE}
+        AND fv."feemdo" >= ${startDate}::date
+        AND fv."feemdo" <= ${endDate}::date
+      GROUP BY cn.matriz, cn.pct, fv."nokoen", fv."nokofu", fv."idmaeedo"
+    ),
+    doc_rated AS (
+      SELECT
+        d.*,
+        COALESCE(fd.flete_cobrado, 0) AS flete_cobrado,
+        COALESCE(fr_doc.flete_pct, fr_cli.flete_pct, ${DEFAULT_FLETE_RATE}) / 100.0 AS flete_rate
+      FROM doc_base d
+      LEFT JOIN flete_doc fd ON fd.document = d.document
+      LEFT JOIN commission_flete_rates fr_cli
+        ON fr_cli.scope = 'client' AND fr_cli.value = d.client
+      LEFT JOIN commission_flete_rates fr_doc
+        ON fr_doc.scope = 'document' AND fr_doc.value = d.document
+    )
+    SELECT
+      d.matriz,
+      MAX(d.pct) AS pct,
+      d.client,
+      d.vendedor,
+      SUM(d.revenue) AS revenue,
+      SUM(d.cost) AS cost,
+      SUM(d.flete_cobrado) AS flete_cobrado,
+      SUM(${fleteDeficitExpr(sql`d.revenue`, sql`d.revenue * d.flete_rate`, sql`d.flete_cobrado`)}) AS flete_deficit,
+      MAX(fr.flete_pct) AS flete_override_pct
+    FROM doc_rated d
+    LEFT JOIN commission_flete_rates fr
+      ON fr.scope = 'client' AND fr.value = d.client
+    GROUP BY d.matriz, d.client, d.vendedor
+    ORDER BY SUM(d.revenue) DESC
+  `);
+
+  type CadenaOtrosRow = {
+    client: string; vendedor: string;
+    revenue: number; cost: number; margin: number;
+    fleteCobrado: number; fleteDeficit: number; marginAdjusted: number;
+    fleteOverridePct: number | null; fleteEffectivePct: number;
+    commission: number;
+  };
+  const cadenasOtros = new Map<string, {
+    matriz: string; cadena: string; pct: number; rows: CadenaOtrosRow[];
+  }>();
+  for (const r of (cadenaResult.rows || []) as any[]) {
+    const matriz = String(r.matriz);
+    let g = cadenasOtros.get(matriz);
+    if (!g) {
+      g = { matriz, cadena: nombreCortoCadena(matriz), pct: num(r.pct), rows: [] };
+      cadenasOtros.set(matriz, g);
+    }
+    const revenue = num(r.revenue);
+    const cost = num(r.cost);
+    const fleteDeficit = num(r.flete_deficit);
+    const marginAdjusted = revenue - cost - fleteDeficit;
+    const fleteOverridePct = r.flete_override_pct == null ? null : num(r.flete_override_pct);
+    g.rows.push({
+      client: String(r.client),
+      vendedor: String(r.vendedor),
+      revenue,
+      cost,
+      margin: revenue - cost,
+      fleteCobrado: num(r.flete_cobrado),
+      fleteDeficit,
+      marginAdjusted,
+      fleteOverridePct,
+      fleteEffectivePct: fleteOverridePct ?? DEFAULT_FLETE_RATE,
+      commission: marginAdjusted * (g.pct / 100),
+    });
+  }
+
   // Las ferreterías de una cadena (REDMAT) llevan `cadena`, para que la pantalla
   // las marque: suelen tener un % de comisión distinto al del vendedor.
-  const [clientsConCadena, documentsConCadena] = await Promise.all([
+  const [clientsSucursal, documentsSucursal, matrices] = await Promise.all([
     marcarCadenas(clients, "client"),
     marcarCadenas(documents, "client"),
+    matricesDeCadena(),
   ]);
+  // La casa matriz ("REDMAT SPA": ventas sin prefijo de ferretería) también va
+  // dentro del grupo de su cadena, para que todo REDMAT se vea en un lugar.
+  const conMatriz = <T extends { client: string; cadena?: string }>(filas: T[]): T[] =>
+    filas.map((f) => {
+      if (f.cadena) return f;
+      const cadena = matrices.get(String(f.client || "").trim().toUpperCase());
+      return cadena ? { ...f, cadena } : f;
+    });
+  const clientsConCadena = conMatriz(clientsSucursal);
+  const documentsConCadena = conMatriz(documentsSucursal);
 
   return {
+    // Bono Meta: solo para el vendedor que lo tiene (va al pie del detalle)
+    bonoMeta: salesperson === BONO_META.salesperson ? await getBonoMeta(startDate, endDate) : null,
     salesperson, startDate, endDate, defaultPct, defaultFletePct: DEFAULT_FLETE_RATE,
     clients: clientsConCadena, documents: documentsConCadena,
+    cadenaOtros: Array.from(cadenasOtros.values()),
   };
 }
 
@@ -784,11 +1160,13 @@ export function registerCommissionRoutes(app: Express) {
   // Fijar/quitar el % de comisión de un cliente o una venta (documento).
   // commissionPct = número → fija ese %; null → quita el override (vuelve a
   // heredar el % por defecto del vendedor). Poner 0 = no paga comisión.
+  // overrideType "cadena" (value = casa matriz) = % que cobra el dueño de la
+  // cuenta sobre lo que OTROS vendedores le venden a esa cadena.
   app.put("/api/hr/commissions/overrides", requireAuth, guard, async (req: any, res) => {
     try {
       const parsed = z.object({
         salespersonName: z.string().trim().min(1).max(255),
-        overrideType: z.enum(["client", "document"]),
+        overrideType: z.enum(["client", "document", "cadena"]),
         value: z.string().trim().min(1).max(255),
         commissionPct: z.number().min(0).max(100).nullable(),
       }).safeParse(req.body);

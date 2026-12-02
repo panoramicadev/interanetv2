@@ -238,7 +238,8 @@ export function formatCLP(value: string | number | null | undefined) {
   if (value === null || value === undefined || value === "") return "—";
   const n = typeof value === "number" ? value : parseFloat(value);
   if (isNaN(n)) return "—";
-  return `$${Math.round(n).toLocaleString("es-CL")}`;
+  // `|| 0`: un -0,3 redondea a -0 y se mostraba "$-0".
+  return `$${(Math.round(n) || 0).toLocaleString("es-CL")}`;
 }
 
 /** true si la fecha ya pasó (comparando solo el día, no la hora). */
