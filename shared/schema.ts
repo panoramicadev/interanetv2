@@ -5302,12 +5302,12 @@ export type InsertNotificationReadInput = z.infer<typeof insertNotificationReadS
 export const reclamosGenerales = pgTable("reclamos_generales", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
 
-  // Número de trazabilidad (nov-2026): "NN/DD/MM/YY", NN es el correlativo del
-  // MES de Chile (parte en 01 cada mes) y DD/MM/YY el día del alta: "01/11/11/26",
-  // "02/17/11/26"... numero_dia guarda ese correlativo del mes (el nombre viene de
-  // la primera versión, diaria). Lo asigna el servidor al crear el reclamo
-  // (storage.createReclamoGeneral); ensureReclamosNumeroTrazabilidad numera los
-  // antiguos y crea el índice único por mes "UQ_reclamos_gen_numero_mes".
+  // Número de trazabilidad (dic-2026): "NN/DD/MM/YY", NN es el correlativo del
+  // AÑO de Chile (parte en 01 cada 1 de enero) y DD/MM/YY el día del alta:
+  // "01/11/11/26", "02/17/11/26"... numero_dia guarda ese correlativo del año (el
+  // nombre viene de la primera versión, diaria). Lo asigna el servidor al crear el
+  // reclamo (storage.createReclamoGeneral); ensureReclamosNumeroTrazabilidad numera
+  // los antiguos y crea el índice único por año "UQ_reclamos_gen_numero_anio".
   numeroDia: integer("numero_dia"),
   numeroFecha: date("numero_fecha"),
   numeroTrazabilidad: varchar("numero_trazabilidad"),
