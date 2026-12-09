@@ -594,7 +594,10 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const assignedSegment = ((user as any)?.assignedSegment as string | null | undefined) ?? null;
   const { empresa: empresaExterna } = useEmpresaExterna();
   const reclamosAlFinal = !!empresaExterna;
-  const cotizacionesWeb = !!segmentoCotizacionWebDeGestor((user as any)?.email);
+  // Cotizaciones Web fuera del menú del rol: el gestor de un segmento (por su
+  // correo) y quien la tenga prendida en Configuración → Accesos.
+  const cotizacionesWeb =
+    !!segmentoCotizacionWebDeGestor((user as any)?.email) || can("market.cotizaciones_web");
   const sidebarItems = useMemo(
     () => buildSidebarItems(user?.role || undefined, can, { assignedSegment, reclamosAlFinal, cotizacionesWeb }),
     [user?.role, assignedSegment, reclamosAlFinal, cotizacionesWeb, can, permissions],

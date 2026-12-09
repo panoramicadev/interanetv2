@@ -30,6 +30,7 @@ import {
   puedeVerCotizacionWeb,
   puedeAsignarCotizacionWeb,
   puedeEditarCotizacionWeb,
+  puedeEliminarCotizacionWeb,
   filtrarCotizacionesWeb,
   vendedoresParaSegmento,
   vendedoresDelGestor,
@@ -43,13 +44,29 @@ import { requireAuth, requireAdminOrSupervisor, requireRoles } from './auth';
 
 const requireAdminSupervisorOrReception = requireRoles(['admin', 'supervisor', 'encargado_area', 'reception']);
 
-// Cotizaciones Web: admin (todas), supervisor (las de su segmento) y el gestor
-// de un segmento (`gestores` en shared/segmentos-cotizacion-web.ts), que solo
-// ve y asigna las de ese segmento.
-const requireSoloAdminOrSupervisor = requireRoles(['admin', 'supervisor']);
-const requireAdminOrSupervisorCotWeb = (req: any, res: any, next: any) => {
-  if (segmentoCotizacionWebDeGestor(req.user?.email)) return next();
-  return requireSoloAdminOrSupervisor(req, res, next);
+// Cotizaciones Web: admin (todas), el gestor de un segmento (`gestores` en
+// shared/segmentos-cotizacion-web.ts), que solo ve y asigna las de ese
+// segmento, y quien tenga prendido "Cotizaciones Web" en Configuración →
+// Accesos: el supervisor ve las de su área; el resto, solo las asignadas a él.
+// El detalle lo decide getAccesoCotizacionesWeb.
+const requireAdminOrSupervisorCotWeb = async (req: any, res: any, next: any) => {
+  if (!req.user) return res.status(401).json({ message: 'No autenticado' });
+  if (req.user.role === 'admin' || segmentoCotizacionWebDeGestor(req.user.email)) return next();
+  try {
+    if (await getAccesoCotizacionesWeb(req.user)) return next();
+  } catch (err) {
+    console.error('[B2C] Error revisando acceso a Cotizaciones Web:', err);
+    return res.status(500).json({ message: 'Error al revisar el acceso' });
+  }
+  return res.status(403).json({ message: 'No tienes habilitado Cotizaciones Web' });
+};
+
+// Listas de precios del modal "Asignar precios": los roles de siempre y, además,
+// quien entra a Cotizaciones Web (el vendedor que cotiza las suyas).
+const requireListasDePrecios = (req: any, res: any, next: any) => {
+  const role = req.user?.role;
+  if (['admin', 'supervisor', 'encargado_area', 'reception'].includes(role)) return next();
+  return requireAdminOrSupervisorCotWeb(req, res, next);
 };
 
 /**
@@ -80,7 +97,7 @@ async function cargarCotizacionVisible(req: any, res: any, opts: { html?: boolea
     return null;
   }
   const acceso = await getAccesoCotizacionesWeb(req.user);
-  if (!acceso || !puedeVerCotizacionWeb(acceso, request.segmento)) {
+  if (!acceso || !puedeVerCotizacionWeb(acceso, request.segmento, request.assignedToUserId)) {
     send(403, 'No tienes acceso a esta cotización');
     return null;
   }
@@ -330,7 +347,12 @@ export function registerB2CRoutes(app: Express) {
         // Para la pantalla: el admin ve el filtro por segmento; el supervisor, el suyo fijo.
         acceso: acceso.todos
           ? { todos: true }
-          : { todos: false, segmento: acceso.segmento?.value ?? null, soloAsigna: !!acceso.soloAsigna },
+          : {
+              todos: false,
+              segmento: acceso.segmento?.value ?? null,
+              soloAsigna: !!acceso.soloAsigna,
+              soloMias: !!acceso.soloDe,
+            },
       });
     } catch (error) {
       console.error('[B2C] Error fetching quote requests:', error);
@@ -376,6 +398,9 @@ export function registerB2CRoutes(app: Express) {
       const { id } = req.params;
       const cargada = await cargarCotizacionVisible(req, res);
       if (!cargada || rechazarSiSoloAsigna(cargada.acceso, res)) return;
+      if (!puedeEliminarCotizacionWeb(cargada.acceso)) {
+        return res.status(403).json({ message: 'No puedes eliminar cotizaciones web' });
+      }
       const deleted = await deleteQuoteRequest(id);
       if (!deleted) {
         return res.status(404).json({ message: 'Solicitud no encontrada' });
@@ -423,11 +448,31 @@ export function registerB2CRoutes(app: Express) {
             .filter(s => s.productName && s.quantity > 0)
         : [];
 
+      // Productos que suma quien cotiza. Sin la lista (pantallas viejas) quedan
+      // los que ya estaban sumados; con la lista, la lista manda.
+      const extraItems = Array.isArray(req.body.extraItems)
+        ? req.body.extraItems
+            .map((e: any) => ({
+              sku: String(e?.sku || '').trim(),
+              productName: String(e?.productName || '').trim(),
+              format: e?.format ? String(e.format) : undefined,
+              imageUrl: e?.imageUrl ? String(e.imageUrl) : undefined,
+              quantity: Number(e?.quantity) || 0,
+              unitPrice: Number(e?.unitPrice),
+              priceListCode: e?.priceListCode ? String(e.priceListCode) : undefined,
+            }))
+            .filter((e: any) => e.sku && e.quantity > 0)
+        : undefined;
+      if (extraItems?.some((e: any) => !Number.isFinite(e.unitPrice) || e.unitPrice < 0)) {
+        return res.status(400).json({ message: 'Cada producto agregado necesita un precio' });
+      }
+
       const updated = await updateQuoteRequestPricing(id, items, {
         userId: req.user?.id ? String(req.user.id) : null,
         internalNotes,
         validDays: typeof validDays === 'number' ? validDays : undefined,
         shippingItems: cleanShipping,
+        extraItems,
       });
 
       if (!updated) {
@@ -539,7 +584,7 @@ export function registerB2CRoutes(app: Express) {
    * GET /api/b2c/admin/price-lists — List all available price lists
    * Returns: [{ code, name, type: 'base' | 'custom' | 'offer' }, ...]
    */
-  app.get('/api/b2c/admin/price-lists', requireAuth, requireAdminSupervisorOrReception, async (_req: any, res: any) => {
+  app.get('/api/b2c/admin/price-lists', requireAuth, requireListasDePrecios, async (_req: any, res: any) => {
     try {
       const lists: Array<{ code: string; name: string; type: 'base' | 'custom' | 'offer' }> = [
         { code: 'LP01', name: 'Lista base (LP01)', type: 'base' },
@@ -576,11 +621,59 @@ export function registerB2CRoutes(app: Express) {
   });
 
   /**
+   * GET /api/b2c/admin/buscar-productos?q=… — Productos de la lista de precios
+   * para sumar a una cotización web desde "Asignar precios". Cada palabra tiene
+   * que aparecer en el código o en el nombre. Devuelve el precio de la LP01
+   * solo como referencia: el precio que se cobra lo resuelve la lista elegida.
+   */
+  app.get('/api/b2c/admin/buscar-productos', requireAuth, requireAdminOrSupervisorCotWeb, async (req: any, res: any) => {
+    try {
+      const q = String(req.query.q || '').trim();
+      const palabras = q.split(/\s+/).filter(p => p.length > 0).slice(0, 6);
+      if (q.length < 2 || palabras.length === 0) return res.json({ productos: [] });
+
+      const condiciones = sql.join(
+        palabras.map(p => {
+          const like = `%${p.replace(/[\\%_]/g, m => `\\${m}`)}%`;
+          return sql`(pl.codigo ILIKE ${like} OR pl.producto ILIKE ${like})`;
+        }),
+        sql` AND `
+      );
+      const result: any = await db.execute(sql`
+        SELECT pl.codigo AS sku,
+               pl.producto AS nombre,
+               pl.unidad AS formato,
+               pl.lista AS precio,
+               (SELECT ep.imagen_url FROM ecommerce_products ep
+                 WHERE ep.price_list_id = pl.id AND ep.imagen_url IS NOT NULL
+                 LIMIT 1) AS imagen
+        FROM price_list pl
+        WHERE ${condiciones}
+        ORDER BY (UPPER(pl.codigo) = UPPER(${q})) DESC, pl.producto, pl.codigo
+        LIMIT 25
+      `);
+      const rows = (result as any).rows || result || [];
+      res.json({
+        productos: (rows as any[]).map(r => ({
+          sku: String(r.sku),
+          nombre: String(r.nombre || r.sku),
+          formato: r.formato ? String(r.formato) : null,
+          precio: r.precio != null ? parseFloat(r.precio) : null,
+          imagen: r.imagen ? String(r.imagen) : null,
+        })),
+      });
+    } catch (error) {
+      console.error('[B2C] Error buscando productos:', error);
+      res.status(500).json({ message: 'Error al buscar productos' });
+    }
+  });
+
+  /**
    * POST /api/b2c/admin/resolve-prices — Resolve unit prices for SKUs against a price list
    * Body: { listCode: string, skus: string[] }
    * Returns: { prices: Record<UPPER_SKU, number>, missing: string[] }
    */
-  app.post('/api/b2c/admin/resolve-prices', requireAuth, requireAdminSupervisorOrReception, async (req: any, res: any) => {
+  app.post('/api/b2c/admin/resolve-prices', requireAuth, requireListasDePrecios, async (req: any, res: any) => {
     try {
       const { listCode, skus } = req.body || {};
       if (!listCode || typeof listCode !== 'string') {

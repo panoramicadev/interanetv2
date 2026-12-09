@@ -93,6 +93,16 @@ export const PERMISSIONS: PermissionDef[] = [
     href: "/campanas",
   },
   {
+    // Sin `href` a propósito: el ítem del menú lo mapea PERMISSION_BY_HREF más
+    // abajo y lo suma buildSidebarItems (ctx.cotizacionesWeb) a quien no lo
+    // trae en el menú de su rol.
+    key: "market.cotizaciones_web",
+    label: "Cotizaciones Web",
+    description:
+      "Solicitudes del cotizador del sitio. El supervisor ve las de su área; el resto, solo las asignadas a él (las cotiza y les cambia estado)",
+    group: "market",
+  },
+  {
     key: "market.configuracion",
     label: "Configuración Market",
     description: "Catálogo, ofertas y ajustes del eCommerce",
@@ -521,6 +531,10 @@ for (const seccion of ["hoy", "solicitudes", "mis-tareas", "inventario", "gastos
 }
 PERMISSION_BY_HREF["/marketing/email"] = "market.campanas";
 
+// Cotizaciones Web: el supervisor la trae en su menú (prendida por defecto) y
+// al resto se le prende por usuario en Configuración → Accesos.
+PERMISSION_BY_HREF["/cotizaciones-b2c"] = "market.cotizaciones_web";
+
 // Visitas y Obras de Visitas Técnicas: módulos sueltos en el sidebar del técnico
 // de obra, gobernados por el mismo permiso del módulo.
 PERMISSION_BY_HREF["/visitas-tecnicas/visitas"] = "postventa.visitas";
@@ -677,6 +691,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     "margen",
     "marketing",
     "market.campanas",
+    // Ya entraba por su rol a las de su área; ahora se le puede apagar por usuario.
+    "market.cotizaciones_web",
     "rrhh.comisiones",
     "tomador_pedidos",
     "postventa.visitas",

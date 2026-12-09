@@ -107,6 +107,17 @@ export interface ShippingItemInput {
   format?: string;
 }
 
+/** Producto que suma quien cotiza, además de lo que pidió el cliente. */
+export interface ExtraItemInput {
+  sku: string;
+  productName: string;
+  format?: string;
+  imageUrl?: string;
+  quantity: number;
+  unitPrice: number;
+  priceListCode?: string;
+}
+
 /**
  * Create a new quote request from a public visitor
  */
@@ -220,12 +231,21 @@ export async function updateQuoteRequestPricing(
     internalNotes?: string;
     validDays?: number;
     shippingItems?: ShippingItemInput[];
+    /**
+     * Los productos sumados por quien cotiza. Si viene, reemplaza a los que se
+     * habían sumado antes (así se corrigen o se sacan); si no viene, quedan
+     * como estaban. Lo que pidió el cliente no se toca nunca.
+     */
+    extraItems?: ExtraItemInput[];
   } = {}
 ) {
   const current = await getQuoteRequestById(id);
   if (!current) return null;
 
-  const currentItems: QuoteRequestItem[] = (current.items as QuoteRequestItem[]) || [];
+  const storedItems: QuoteRequestItem[] = (current.items as QuoteRequestItem[]) || [];
+  const currentItems: QuoteRequestItem[] = options.extraItems
+    ? storedItems.filter(it => !it.agregadoPorVendedor)
+    : storedItems;
 
   const keyOf = (sku: string, color?: string, format?: string) =>
     `${sku}__${color || ''}__${format || ''}`.toUpperCase();
@@ -274,7 +294,32 @@ export async function updateQuoteRequestPricing(
       };
     });
 
-  const mergedItems = [...pricedItems, ...shippingLines];
+  const extraLines: QuoteRequestItem[] = (options.extraItems || [])
+    .filter(e => e && e.sku && Number(e.quantity) > 0 && Number(e.unitPrice) >= 0)
+    .map(e => {
+      const qty = Number(e.quantity) || 0;
+      const unit = Number(e.unitPrice) || 0;
+      const line = Math.round(qty * unit);
+      subtotal += line;
+      return {
+        sku: String(e.sku),
+        productName: e.productName || String(e.sku),
+        ...(e.format ? { format: e.format } : {}),
+        ...(e.imageUrl ? { imageUrl: e.imageUrl } : {}),
+        quantity: qty,
+        itemType: 'standard' as const,
+        unitPrice: unit,
+        lineTotal: line,
+        ...(e.priceListCode ? { priceListCode: e.priceListCode } : {}),
+        agregadoPorVendedor: true,
+      };
+    });
+
+  // Lo del cliente primero, después lo sumado y al final el despacho (también
+  // el que ya estaba guardado, que viene entre los ítems del cliente).
+  const delCliente = pricedItems.filter(it => it.itemType !== 'shipping');
+  const despachoGuardado = pricedItems.filter(it => it.itemType === 'shipping');
+  const mergedItems = [...delCliente, ...extraLines, ...despachoGuardado, ...shippingLines];
 
   const taxAmount = Math.round(subtotal * TAX_RATE);
   const total = subtotal + taxAmount;

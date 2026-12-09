@@ -42,6 +42,7 @@ interface QuoteRequestItem {
   customColorNotes?: string;
   unitPrice?: number;
   lineTotal?: number;
+  agregadoPorVendedor?: boolean;
 }
 
 interface QuoteRequest {
@@ -75,7 +76,7 @@ interface QuoteRequest {
 
 interface QuoteRequestsResponse {
   requests: QuoteRequest[];
-  acceso: { todos: boolean; segmento?: string | null; soloAsigna?: boolean };
+  acceso: { todos: boolean; segmento?: string | null; soloAsigna?: boolean; soloMias?: boolean };
 }
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -272,6 +273,9 @@ export function SolicitudesWebPanel() {
   // Gestor de un segmento (Pablo Rossi en Construcción): ve, asigna a su gente y
   // cotiza con su último costo a la vista; no cambia estado ni notas, no elimina.
   const soloAsigna = !!data?.acceso?.soloAsigna;
+  // Vendedor que ve solo las asignadas a él (Pablo Soto): cotiza, cambia estado
+  // y anota; no reasigna ni elimina.
+  const soloMias = !!data?.acceso?.soloMias;
 
   // El segmento acota todo lo demás (KPIs incluidos); el estado y la búsqueda, solo la lista.
   const delSegmento = requests.filter(r =>
@@ -632,6 +636,14 @@ export function SolicitudesWebPanel() {
                                         <Palette className="w-2.5 h-2.5" /> CUSTOM
                                       </span>
                                     )}
+                                    {item.agregadoPorVendedor && (
+                                      <span
+                                        className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-orange-100 text-[#fd6301] dark:bg-orange-950/40 shrink-0"
+                                        title="Lo sumó quien cotizó; el cliente no lo pidió"
+                                      >
+                                        AGREGADO
+                                      </span>
+                                    )}
                                   </div>
                                   <p className="text-[10px] text-slate-400">
                                     {item.color && item.color !== 'Sin Color' ? `${item.color} · ` : ''}{item.format}
@@ -707,7 +719,7 @@ export function SolicitudesWebPanel() {
                         Recibida: {formatDate(request.createdAt)}
                         {request.updatedAt !== request.createdAt && <> · Actualizada: {formatDate(request.updatedAt)}</>}
                       </span>
-                      {!soloAsigna && (
+                      {!soloAsigna && !soloMias && (
                       <button
                         type="button"
                         disabled={deleteMutation.isPending}

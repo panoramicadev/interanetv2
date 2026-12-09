@@ -9219,6 +9219,11 @@ export interface QuoteRequestItem {
   unitPrice?: number;
   lineTotal?: number;
   priceListCode?: string;
+  /**
+   * Lo sumó quien cotiza en "Asignar precios" (el cliente no lo pidió). Se
+   * puede corregir o sacar al editar precios; lo que pidió el cliente, no.
+   */
+  agregadoPorVendedor?: boolean;
 }
 
 export const quoteRequests = pgTable("quote_requests", {

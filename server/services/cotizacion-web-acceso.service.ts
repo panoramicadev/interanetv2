@@ -21,7 +21,7 @@ import {
   type QuoteRequest,
   type QuoteRequestItem,
 } from '@shared/schema';
-import { and, eq, ilike, inArray, isNull, or } from 'drizzle-orm';
+import { and, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
   getSegmentoCotizacionWeb,
   nombreVendedorCotizacionWeb,
@@ -29,6 +29,10 @@ import {
   segmentoCotizacionWebDeGestor,
   type SegmentoCotizacionWeb,
 } from '@shared/segmentos-cotizacion-web';
+import { userHasPermission } from '../permissions';
+
+/** Interruptor de Configuración → Accesos que abre Cotizaciones Web. */
+const PERMISO_COTIZACIONES_WEB = 'market.cotizaciones_web';
 import { logPanelChange, normalizePanelSegmento } from '../panel-changes';
 import { EMPRESAS_EXTERNAS, empresaExternaDe } from '@shared/empresas-externas';
 
@@ -42,47 +46,94 @@ export type AccesoCotizacionesWeb =
        * ve, asigna vendedor y cotiza (pone precios). Sin estado, notas ni eliminar.
        */
       soloAsigna?: boolean;
+      /**
+       * Usuario con el permiso "market.cotizaciones_web" que no es supervisor:
+       * su salespeople_users.id. Ve solo las asignadas a él; cotiza, cambia
+       * estado y anota. No reasigna ni elimina.
+       */
+      soloDe?: string;
     };
 
-/** Qué cotizaciones web puede ver el usuario. null = ninguna (rol sin acceso). */
+/**
+ * Id de vendedor (salespeople_users.id) del usuario: es el que queda en
+ * `assigned_to_user_id` al asignar. La sesión puede venir de `users` o de
+ * `salespeople_users` con ids distintos, así que se busca por email; si no
+ * aparece, se usa el id de la sesión.
+ */
+async function idVendedorDe(user: any): Promise<string | null> {
+  if (user.email) {
+    const filas = await db
+      .select({ id: salespeopleUsers.id })
+      .from(salespeopleUsers)
+      .where(eq(sql`lower(${salespeopleUsers.email})`, String(user.email).trim().toLowerCase()))
+      .limit(1);
+    if (filas[0]?.id) return filas[0].id;
+  }
+  return user.id ? String(user.id) : null;
+}
+
+/**
+ * Qué cotizaciones web puede ver el usuario. null = ninguna.
+ *
+ * Fuera del admin y del gestor de un segmento, lo decide el permiso
+ * "market.cotizaciones_web" (Configuración → Accesos): el supervisor que lo
+ * tiene ve las de su área; cualquier otro, solo las asignadas a él.
+ */
 export async function getAccesoCotizacionesWeb(user: any): Promise<AccesoCotizacionesWeb | null> {
   if (!user) return null;
   if (user.role === 'admin') return { todos: true };
   const gestionado = segmentoCotizacionWebDeGestor(user.email);
   if (gestionado) return { todos: false, segmento: gestionado, soloAsigna: true };
-  if (user.role !== 'supervisor' || !user.email) return null;
 
-  const [sp] = await db
-    .select({ assignedSegment: salespeopleUsers.assignedSegment })
-    .from(salespeopleUsers)
-    .where(eq(salespeopleUsers.email, user.email))
-    .limit(1);
-  return { todos: false, segmento: segmentoCotizacionWebDeArea(sp?.assignedSegment) };
+  if (!(await userHasPermission(user, PERMISO_COTIZACIONES_WEB))) return null;
+
+  if (user.role === 'supervisor' && user.email) {
+    const [sp] = await db
+      .select({ assignedSegment: salespeopleUsers.assignedSegment })
+      .from(salespeopleUsers)
+      .where(eq(salespeopleUsers.email, user.email))
+      .limit(1);
+    return { todos: false, segmento: segmentoCotizacionWebDeArea(sp?.assignedSegment) };
+  }
+
+  const vendedor = await idVendedorDe(user);
+  return vendedor ? { todos: false, segmento: null, soloDe: vendedor } : null;
 }
 
-export function puedeVerCotizacionWeb(acceso: AccesoCotizacionesWeb, segmentoValue?: string | null): boolean {
+export function puedeVerCotizacionWeb(
+  acceso: AccesoCotizacionesWeb,
+  segmentoValue?: string | null,
+  asignadoA?: string | null,
+): boolean {
   if (acceso.todos) return true;
+  if (acceso.soloDe) return !!asignadoA && asignadoA === acceso.soloDe;
   const seg = getSegmentoCotizacionWeb(segmentoValue);
   return !!acceso.segmento && !!seg && seg.value === acceso.segmento.value;
 }
 
 export function puedeAsignarCotizacionWeb(acceso: AccesoCotizacionesWeb, segmentoValue?: string | null): boolean {
   if (acceso.todos) return true;
+  if (acceso.soloDe) return false;
   return puedeVerCotizacionWeb(acceso, segmentoValue) && (!!acceso.soloAsigna || !!acceso.segmento?.asignaSupervisor);
 }
 
-/** Estado, notas y eliminar: todos menos el gestor del segmento. */
+/** Estado y notas: todos menos el gestor del segmento. */
 export function puedeEditarCotizacionWeb(acceso: AccesoCotizacionesWeb): boolean {
   return acceso.todos || !acceso.soloAsigna;
 }
 
+/** Eliminar: ni el gestor del segmento ni el vendedor que ve las suyas. */
+export function puedeEliminarCotizacionWeb(acceso: AccesoCotizacionesWeb): boolean {
+  return acceso.todos || (!acceso.soloAsigna && !acceso.soloDe);
+}
+
 /** Filtra un listado según el acceso del usuario. */
-export function filtrarCotizacionesWeb<T extends { segmento?: string | null }>(
+export function filtrarCotizacionesWeb<T extends { segmento?: string | null; assignedToUserId?: string | null }>(
   acceso: AccesoCotizacionesWeb,
   rows: T[],
 ): T[] {
   if (acceso.todos) return rows;
-  return rows.filter(r => puedeVerCotizacionWeb(acceso, r.segmento));
+  return rows.filter(r => puedeVerCotizacionWeb(acceso, r.segmento, r.assignedToUserId));
 }
 
 const activo = or(eq(salespeopleUsers.isActive, true), isNull(salespeopleUsers.isActive))!;
