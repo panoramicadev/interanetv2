@@ -20,6 +20,7 @@ import {
   Truck,
   Plus,
   Trash2,
+  Search,
 } from 'lucide-react';
 
 interface QuoteRequestItem {
@@ -29,13 +30,15 @@ interface QuoteRequestItem {
   format?: string;
   quantity: number;
   imageUrl?: string;
-  itemType?: 'standard' | 'custom_color';
+  itemType?: 'standard' | 'custom_color' | 'shipping';
   customColorCode?: string;
   customColorBrand?: string;
   customColorHex?: string;
   customColorNotes?: string;
   unitPrice?: number;
   lineTotal?: number;
+  priceListCode?: string;
+  agregadoPorVendedor?: boolean;
 }
 
 interface QuoteRequest {
@@ -81,6 +84,29 @@ interface PriceListOption {
   type: 'base' | 'custom' | 'offer';
 }
 
+/** Producto que suma quien cotiza, además de lo que pidió el cliente. */
+interface ExtraLine {
+  id: string;
+  sku: string;
+  productName: string;
+  format?: string;
+  imageUrl?: string;
+  quantity: string;
+  unitPrice: string;
+  listCode: string;
+  aplicando?: boolean;
+}
+
+interface ProductoEncontrado {
+  sku: string;
+  nombre: string;
+  formato: string | null;
+  precio: number | null;
+  imagen: string | null;
+}
+
+const nuevoId = (pre: string) => `${pre}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
 interface ShippingLine {
   id: string;
   productName: string;
@@ -94,6 +120,8 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
   const [itemLists, setItemLists] = useState<Record<string, string>>({});
   const [rowApplying, setRowApplying] = useState<Record<string, boolean>>({});
   const [shippingLines, setShippingLines] = useState<ShippingLine[]>([]);
+  const [extraLines, setExtraLines] = useState<ExtraLine[]>([]);
+  const [buscando, setBuscando] = useState(false);
   const [notes, setNotes] = useState('');
   const [validDays, setValidDays] = useState(7);
   const [submitting, setSubmitting] = useState(false);
@@ -103,6 +131,13 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
   const [selectedList, setSelectedList] = useState<string>('LP01');
   const [applyingList, setApplyingList] = useState(false);
   const [listMessage, setListMessage] = useState<string | null>(null);
+
+  // Lo que pidió el cliente (y el despacho ya guardado). Lo que se sumó al
+  // cotizar va aparte, en extraLines, para poder corregirlo o sacarlo.
+  const baseItems = useMemo(
+    () => (request?.items || []).filter(it => !it.agregadoPorVendedor),
+    [request]
+  );
 
   // Modo costo: su último costo de compra por SKU, en vez de las listas de Panorámica.
   useEffect(() => {
@@ -149,7 +184,7 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
     if (!request) return;
     const initial: Record<string, string> = {};
     const initialLists: Record<string, string> = {};
-    (request.items || []).forEach((it, idx) => {
+    (request.items || []).filter(it => !it.agregadoPorVendedor).forEach((it, idx) => {
       const key = `${idx}`;
       initial[key] = it.unitPrice ? String(it.unitPrice) : '';
       initialLists[key] = 'LP01';
@@ -157,6 +192,21 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
     setPrices(initial);
     setItemLists(initialLists);
     setShippingLines([]);
+    setExtraLines(
+      (request.items || [])
+        .filter(it => it.agregadoPorVendedor)
+        .map(it => ({
+          id: nuevoId('extra'),
+          sku: it.sku,
+          productName: it.productName,
+          format: it.format,
+          imageUrl: it.imageUrl,
+          quantity: String(it.quantity || 1),
+          unitPrice: it.unitPrice ? String(it.unitPrice) : '',
+          listCode: it.priceListCode || 'LP01',
+        }))
+    );
+    setBuscando(false);
     setRowApplying({});
     setNotes(request.internalNotes || '');
     setSelectedList('LP01');
@@ -167,12 +217,13 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
   // Auto-apply prices for the selected list to any item without a custom-color / manual price
   const applyPriceList = async (listCode: string, opts: { overwrite?: boolean } = {}) => {
     if (!request) return;
-    const items = request.items || [];
+    const items = baseItems;
     const skus = Array.from(
       new Set(
-        items
-          .filter(it => it.itemType !== 'custom_color' && it.sku)
-          .map(it => it.sku.toUpperCase())
+        [
+          ...items.filter(it => it.itemType !== 'custom_color' && it.itemType !== 'shipping' && it.sku).map(it => it.sku),
+          ...extraLines.map(e => e.sku),
+        ].map(s => s.toUpperCase())
       )
     );
     if (skus.length === 0) {
@@ -222,6 +273,15 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
         return next;
       });
 
+      setExtraLines(prev =>
+        prev.map(e => {
+          const p = resolved[e.sku.toUpperCase()];
+          if (typeof p !== 'number' || p <= 0) return e;
+          if (!opts.overwrite && e.unitPrice && e.unitPrice !== '0') return e;
+          return { ...e, unitPrice: String(p), listCode };
+        })
+      );
+
       const filled = skus.filter(s => resolved[s] != null).length;
       const missing = Array.isArray(data?.missing) ? data.missing.length : skus.length - filled;
       setListMessage(
@@ -239,7 +299,7 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
   // Apply a single item's price from a selected list (per-row selector)
   const applyListForItem = async (idx: number, listCode: string) => {
     if (!request) return;
-    const item = request.items?.[idx];
+    const item = baseItems[idx];
     if (!item || item.itemType === 'custom_color') return;
     const sku = (item.sku || '').toUpperCase();
     if (!sku) return;
@@ -280,6 +340,76 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
     ]);
   };
 
+  // Precio de un SKU en una lista (null si no tiene precio ahí).
+  const precioEnLista = async (sku: string, listCode: string): Promise<number | null> => {
+    const res = await fetch('/api/b2c/admin/resolve-prices', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ listCode, skus: [sku] }),
+    });
+    if (!res.ok) throw new Error('No se pudo obtener el precio');
+    const data = await res.json();
+    const p = data?.prices?.[sku.toUpperCase()];
+    return typeof p === 'number' && p > 0 ? p : null;
+  };
+
+  const agregarProducto = async (prod: ProductoEncontrado) => {
+    const id = nuevoId('extra');
+    const listCode = selectedList || 'LP01';
+    setExtraLines(prev => [
+      ...prev,
+      {
+        id,
+        sku: prod.sku,
+        productName: prod.nombre,
+        format: prod.formato || undefined,
+        imageUrl: prod.imagen || undefined,
+        quantity: '1',
+        // En modo costo el precio lo escribe quien cotiza (no usa las listas).
+        unitPrice: !modoCosto && listCode === 'LP01' && prod.precio ? String(prod.precio) : '',
+        listCode,
+        aplicando: !modoCosto && listCode !== 'LP01',
+      },
+    ]);
+    setBuscando(false);
+    if (modoCosto || listCode === 'LP01') return;
+    try {
+      const p = await precioEnLista(prod.sku, listCode);
+      setExtraLines(prev =>
+        prev.map(e =>
+          e.id === id
+            ? { ...e, aplicando: false, unitPrice: String(p ?? prod.precio ?? ''), listCode: p ? listCode : 'LP01' }
+            : e
+        )
+      );
+    } catch {
+      setExtraLines(prev => prev.map(e => (e.id === id ? { ...e, aplicando: false, unitPrice: prod.precio ? String(prod.precio) : '' } : e)));
+    }
+  };
+
+  const updateExtraLine = (id: string, field: 'quantity' | 'unitPrice', value: string) => {
+    setExtraLines(prev => prev.map(e => (e.id === id ? { ...e, [field]: value } : e)));
+  };
+
+  const cambiarListaExtra = async (id: string, sku: string, listCode: string) => {
+    setExtraLines(prev => prev.map(e => (e.id === id ? { ...e, aplicando: true } : e)));
+    try {
+      const p = await precioEnLista(sku, listCode);
+      if (p == null) setError(`SKU ${sku} sin precio en ${listCode}`);
+      setExtraLines(prev =>
+        prev.map(e => (e.id === id ? { ...e, aplicando: false, ...(p != null ? { unitPrice: String(p), listCode } : {}) } : e))
+      );
+    } catch (err: any) {
+      setError(err?.message || 'Error al obtener precio');
+      setExtraLines(prev => prev.map(e => (e.id === id ? { ...e, aplicando: false } : e)));
+    }
+  };
+
+  const quitarExtraLine = (id: string) => {
+    setExtraLines(prev => prev.filter(e => e.id !== id));
+  };
+
   const updateShippingLine = (id: string, field: keyof ShippingLine, value: string) => {
     setShippingLines(prev => prev.map(s => (s.id === id ? { ...s, [field]: value } : s)));
   };
@@ -291,7 +421,7 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
   // Auto-apply default list once items + lists are loaded (only if nothing is pre-filled)
   useEffect(() => {
     if (!open || !request || priceLists.length === 0) return;
-    const hasPrefilled = (request.items || []).some(
+    const hasPrefilled = baseItems.some(
       it => typeof it.unitPrice === 'number' && it.unitPrice > 0
     );
     if (hasPrefilled) return;
@@ -302,9 +432,12 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
   const totals = useMemo(() => {
     if (!request) return { productsSubtotal: 0, subtotal: 0, tax: 0, total: 0, shippingSubtotal: 0 };
     let productsSubtotal = 0;
-    (request.items || []).forEach((it, idx) => {
+    baseItems.forEach((it, idx) => {
       const price = parseFloat(prices[`${idx}`] || '0') || 0;
       productsSubtotal += Math.round(price * (it.quantity || 0));
+    });
+    extraLines.forEach(e => {
+      productsSubtotal += Math.round((parseFloat(e.quantity) || 0) * (parseFloat(e.unitPrice) || 0));
     });
     let shippingSubtotal = 0;
     shippingLines.forEach(s => {
@@ -315,21 +448,22 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
     const subtotal = productsSubtotal + shippingSubtotal;
     const tax = Math.round(subtotal * TAX_RATE);
     return { productsSubtotal, subtotal, tax, total: subtotal + tax, shippingSubtotal };
-  }, [prices, request, shippingLines]);
+  }, [prices, request, baseItems, extraLines, shippingLines]);
 
   const allPriced = useMemo(() => {
     if (!request) return false;
-    const itemsOk = (request.items || []).every((_, idx) => {
+    const itemsOk = baseItems.every((_, idx) => {
       const p = parseFloat(prices[`${idx}`] || '0');
       return !isNaN(p) && p > 0;
     });
+    const extrasOk = extraLines.every(e => (parseFloat(e.quantity) || 0) > 0 && (parseFloat(e.unitPrice) || 0) > 0);
     const shippingOk = shippingLines.every(s => {
       const q = parseFloat(s.quantity) || 0;
       const p = parseFloat(s.unitPrice) || 0;
       return s.productName.trim().length > 0 && q > 0 && p >= 0;
     });
-    return itemsOk && shippingOk;
-  }, [prices, request, shippingLines]);
+    return itemsOk && extrasOk && shippingOk;
+  }, [prices, request, baseItems, extraLines, shippingLines]);
 
   if (!open || !request) return null;
 
@@ -342,12 +476,22 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
     setError(null);
     try {
       const payload = {
-        items: (request.items || []).map((it, idx) => ({
+        items: baseItems.map((it, idx) => ({
           sku: it.sku,
           color: it.color,
           format: it.format,
           unitPrice: parseFloat(prices[`${idx}`] || '0') || 0,
           priceListCode: modoCosto ? undefined : itemLists[`${idx}`] || undefined,
+        })),
+        // Siempre va la lista completa: así lo que se sacó acá también sale de la cotización.
+        extraItems: extraLines.map(e => ({
+          sku: e.sku,
+          productName: e.productName,
+          format: e.format,
+          imageUrl: e.imageUrl,
+          quantity: parseFloat(e.quantity) || 0,
+          unitPrice: parseFloat(e.unitPrice) || 0,
+          priceListCode: modoCosto ? undefined : e.listCode,
         })),
         shippingItems: shippingLines.map(s => ({
           sku: 'DESPACHO',
@@ -478,11 +622,20 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
 
               {/* Items table */}
               <div className="mb-5">
-                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">
-                  Productos Solicitados
-                </h3>
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">
+                    Productos Solicitados
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setBuscando(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-[#FF6E23] hover:bg-orange-50 border border-orange-200"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Agregar producto
+                  </button>
+                </div>
                 <div className="space-y-2">
-                  {(request.items || []).map((item, idx) => {
+                  {baseItems.map((item, idx) => {
                     const isCustom = item.itemType === 'custom_color';
                     const priceVal = prices[`${idx}`] || '';
                     const priceNum = parseFloat(priceVal) || 0;
@@ -638,7 +791,128 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
                       </div>
                     );
                   })}
+
+                  {/* Productos sumados por quien cotiza */}
+                  {extraLines.map(extra => {
+                    const q = parseFloat(extra.quantity) || 0;
+                    const p = parseFloat(extra.unitPrice) || 0;
+                    const total = Math.round(q * p);
+                    const c = modoCosto ? costos[extra.sku.toUpperCase()] : undefined;
+                    const margen = c?.price && p > 0 ? ((p - c.price) / p) * 100 : null;
+                    return (
+                      <div
+                        key={extra.id}
+                        className="flex items-center gap-3 p-3 rounded-xl border bg-white border-orange-200"
+                      >
+                        <div className="w-12 h-12 rounded-lg bg-white border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
+                          {extra.imageUrl ? (
+                            <img src={extra.imageUrl} alt={extra.productName} className="w-full h-full object-contain p-1" />
+                          ) : (
+                            <Package className="w-5 h-5 text-slate-300" />
+                          )}
+                        </div>
+
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="text-sm font-bold text-slate-800 truncate">{extra.productName}</p>
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-orange-100 text-[#E55E13]">
+                              <Plus className="w-2.5 h-2.5" /> AGREGADO
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500">
+                            {extra.format ? `${extra.format} · ` : ''}SKU: {extra.sku}
+                          </p>
+                        </div>
+
+                        <div className="shrink-0 w-16">
+                          <p className="text-[10px] text-slate-400 uppercase font-bold mb-0.5">Cant.</p>
+                          <input
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={extra.quantity}
+                            onChange={e => updateExtraLine(extra.id, 'quantity', e.target.value)}
+                            className="w-full px-2 py-1.5 border border-slate-300 rounded-lg text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-400"
+                          />
+                        </div>
+
+                        {!modoCosto && priceLists.length > 0 && (
+                          <div className="shrink-0 w-36">
+                            <p className="text-[10px] text-slate-400 uppercase font-bold mb-0.5">Lista</p>
+                            <div className="relative">
+                              <select
+                                value={extra.listCode}
+                                disabled={!!extra.aplicando}
+                                onChange={e => cambiarListaExtra(extra.id, extra.sku, e.target.value)}
+                                className="w-full pl-2 pr-6 py-1.5 border border-slate-300 rounded-lg text-xs font-medium bg-white focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-400 disabled:opacity-60"
+                              >
+                                {priceLists.map(l => (
+                                  <option key={l.code} value={l.code}>
+                                    {l.name}
+                                  </option>
+                                ))}
+                              </select>
+                              {extra.aplicando && (
+                                <Loader2 className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 animate-spin text-slate-400" />
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {modoCosto && (
+                          <div className="shrink-0 w-32 text-right">
+                            <p className="text-[10px] text-slate-400 uppercase font-bold mb-0.5">Último costo</p>
+                            <p className="text-sm font-semibold text-amber-700">{c?.price ? fmtCLP(c.price) : '—'}</p>
+                            {c?.date && <p className="text-[10px] text-slate-400">{fechaCorta(c.date)}</p>}
+                            {margen !== null && (
+                              <p className={`text-[11px] font-bold ${margen >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+                                {margen >= 0 ? '+' : ''}{margen.toFixed(1).replace('.', ',')}% margen
+                              </p>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="shrink-0 w-32">
+                          <p className="text-[10px] text-slate-400 uppercase font-bold mb-0.5">Precio unit. *</p>
+                          <div className="relative">
+                            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+                            <input
+                              type="number"
+                              min={0}
+                              step={1}
+                              value={extra.unitPrice}
+                              onChange={e => updateExtraLine(extra.id, 'unitPrice', e.target.value)}
+                              placeholder="0"
+                              className="w-full pl-6 pr-2 py-1.5 border border-slate-300 rounded-lg text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-400"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0 w-28">
+                          <p className="text-[10px] text-slate-400 uppercase font-bold">Total línea</p>
+                          <p className="text-sm font-black text-[#FF6E23]">{total > 0 ? fmtCLP(total) : '—'}</p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => quitarExtraLine(extra.id)}
+                          className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0"
+                          title="Quitar de la cotización"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
+
+                {buscando && (
+                  <BuscadorProductos
+                    yaAgregados={extraLines.map(e => e.sku.toUpperCase())}
+                    onElegir={agregarProducto}
+                    onCerrar={() => setBuscando(false)}
+                  />
+                )}
               </div>
 
               {/* Despacho / shipping lines */}
@@ -875,5 +1149,126 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+/**
+ * Buscador de la lista de precios para sumar un producto que el cliente no
+ * pidió. Busca por código o por nombre (cada palabra tiene que aparecer).
+ */
+function BuscadorProductos({
+  yaAgregados,
+  onElegir,
+  onCerrar,
+}: {
+  yaAgregados: string[];
+  onElegir: (p: ProductoEncontrado) => void;
+  onCerrar: () => void;
+}) {
+  const [texto, setTexto] = useState('');
+  const [resultados, setResultados] = useState<ProductoEncontrado[]>([]);
+  const [cargando, setCargando] = useState(false);
+  const [falla, setFalla] = useState(false);
+
+  useEffect(() => {
+    const q = texto.trim();
+    if (q.length < 2) {
+      setResultados([]);
+      setCargando(false);
+      return;
+    }
+    let cancelado = false;
+    setCargando(true);
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/b2c/admin/buscar-productos?q=${encodeURIComponent(q)}`, { credentials: 'include' });
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (!cancelado) {
+          setResultados(Array.isArray(data?.productos) ? data.productos : []);
+          setFalla(false);
+        }
+      } catch {
+        if (!cancelado) setFalla(true);
+      } finally {
+        if (!cancelado) setCargando(false);
+      }
+    }, 250);
+    return () => {
+      cancelado = true;
+      clearTimeout(t);
+    };
+  }, [texto]);
+
+  return (
+    <div className="mt-2 rounded-xl border border-orange-200 bg-orange-50/30 p-3">
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+          <input
+            autoFocus
+            value={texto}
+            onChange={e => setTexto(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Escape') onCerrar();
+            }}
+            placeholder="Buscar producto por nombre o código…"
+            className="w-full pl-8 pr-8 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-400"
+          />
+          {cargando && (
+            <Loader2 className="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-slate-400" />
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onCerrar}
+          className="px-3 py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-white rounded-lg"
+        >
+          Cerrar
+        </button>
+      </div>
+
+      {texto.trim().length >= 2 && !cargando && (
+        <div className="mt-2 max-h-64 overflow-y-auto space-y-1">
+          {falla ? (
+            <p className="text-[11px] text-red-600 px-1 py-2">No se pudo buscar. Intenta de nuevo.</p>
+          ) : resultados.length === 0 ? (
+            <p className="text-[11px] text-slate-400 italic px-1 py-2">Sin productos que coincidan.</p>
+          ) : (
+            resultados.map(p => {
+              const yaEsta = yaAgregados.includes(p.sku.toUpperCase());
+              return (
+                <button
+                  key={p.sku}
+                  type="button"
+                  onClick={() => onElegir(p)}
+                  className="w-full flex items-center gap-3 p-2 rounded-lg bg-white border border-slate-200 hover:border-orange-300 hover:bg-orange-50/50 text-left transition-colors"
+                >
+                  <div className="w-9 h-9 rounded-md border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center bg-white">
+                    {p.imagen ? (
+                      <img src={p.imagen} alt="" className="w-full h-full object-contain p-0.5" />
+                    ) : (
+                      <Package className="w-4 h-4 text-slate-300" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-slate-800 truncate">{p.nombre}</p>
+                    <p className="text-[11px] text-slate-500">
+                      {p.formato ? `${p.formato} · ` : ''}SKU: {p.sku}
+                      {yaEsta && <span className="ml-1.5 font-semibold text-[#E55E13]">· ya agregado</span>}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="text-[10px] text-slate-400 uppercase font-bold">Lista base</p>
+                    <p className="text-sm font-bold text-slate-700">{p.precio ? fmtCLP(p.precio) : '—'}</p>
+                  </div>
+                  <Plus className="w-4 h-4 text-[#FF6E23] shrink-0" />
+                </button>
+              );
+            })
+          )}
+        </div>
+      )}
+    </div>
   );
 }
