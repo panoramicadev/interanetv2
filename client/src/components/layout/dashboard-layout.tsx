@@ -18,7 +18,6 @@ import { buildSidebarItems } from "@/lib/sidebar-permissions";
 import { ROLE_LABELS } from "@shared/permissions";
 import ImportModal from "@/components/dashboard/import-modal";
 import ChangelogDialog from "@/components/ChangelogDialog";
-import { WoobAsistente } from "@/components/WoobAsistente";
 import { FranjaMensajes } from "@/components/mensajes/franja-mensajes";
 import { shellMuestraFranja } from "@/lib/inicio-rol";
 import { useEmpresaExterna } from "@/hooks/use-empresa-externa";
@@ -989,9 +988,6 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         )
       }
       <ChangelogDialog open={showChangelogDialog} onOpenChange={setShowChangelogDialog} />
-
-      {/* Asistente de Woob: solo para admin, y solo si el servidor lo tiene configurado. */}
-      <WoobAsistente />
     </div >
     </BotonMenuArribaContext.Provider>
   );
