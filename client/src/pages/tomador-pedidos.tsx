@@ -38,6 +38,7 @@ import { Client, Order, PriceList, Quote } from "@shared/schema";
 import html2pdf from "html2pdf.js";
 import { Document, Page, Text, View, StyleSheet, pdf, Image } from '@react-pdf/renderer';
 import { getShippingKey as getShippingKeyFn, getFormatOptions, normalizeFormat, PRODUCT_FORMATS, getFormatQuantityRules } from '@shared/format-utils';
+import { puedeCotizarCantidadLibre, ajustarAMultiploDelFormato } from '@shared/cantidad-libre';
 
 const getQuoteItemSortOrder = (item: any): number => {
   const name = item?.productName?.toString() || '';
@@ -1123,6 +1124,9 @@ export default function TomadorPedidos({ variant = "v1", builderOnly = false, in
   // Salesperson assignment for admin/supervisor
   const [selectedCreatorId, setSelectedCreatorId] = useState<string>("");
   const isAdminOrSupervisor = user?.role === 'admin' || (user?.role === 'supervisor' || user?.role === 'encargado_area');
+  // Admins, Pablo Rossi, Lucas Chaparro, Patricio y el área de Construcción
+  // pueden dejar cantidades fuera del múltiplo del envase (ver shared/cantidad-libre.ts).
+  const cantidadLibre = puedeCotizarCantidadLibre(user as any);
 
   // Quién está cotizando, para el color personalizado: la solicitud sale a
   // nombre del cliente pero tiene que decir quién la pidió (ver CustomColorButton).
@@ -2277,8 +2281,8 @@ export default function TomadorPedidos({ variant = "v1", builderOnly = false, in
 
   // Salto de cantidad por formato, igual que la tienda online:
   // Galón → de a 4, 1/4 Galón → de a 6, Baldes/Unidad → de a 1.
-  // El input numérico del carrito sigue permitiendo cargar cualquier cantidad
-  // a mano (no se ve afectado por esto).
+  // El input numérico del carrito ajusta lo escrito a mano al múltiplo, salvo
+  // para quien tiene cantidad libre (ver shared/cantidad-libre.ts).
   const getCartItemStep = (item: any): number =>
     getFormatQuantityRules(item?.productUnit || item?.unit || item?.productName).stepQuantity || 1;
 
@@ -3463,6 +3467,7 @@ export default function TomadorPedidos({ variant = "v1", builderOnly = false, in
               <MultiColorProductCard
                 product={product}
                 compact={isMobile}
+                cantidadLibre={cantidadLibre}
                 getAvailableTiers={v2GetTiersForVariant as any}
                 onAdd={(lines) => {
                   lines.forEach(({ variant: v, tier, qty }) => {
@@ -3875,7 +3880,15 @@ export default function TomadorPedidos({ variant = "v1", builderOnly = false, in
                           value={item.quantity}
                           onChange={(e) => { const value = parseInt(e.target.value, 10) || 1; updateCartItemQuantity(item.id, Math.min(99999, Math.max(1, value))); }}
                           onFocus={(e) => e.currentTarget.select()}
-                          onBlur={(e) => { if (!e.currentTarget.value || parseInt(e.currentTarget.value, 10) < 1) updateCartItemQuantity(item.id, 1); }}
+                          onBlur={(e) => {
+                            const escrita = parseInt(e.currentTarget.value, 10);
+                            if (!escrita || escrita < 1) { updateCartItemQuantity(item.id, 1); return; }
+                            // Sin cantidad libre, se ajusta al múltiplo del envase (1/4 → de a 6, Galón → de a 4).
+                            if (!cantidadLibre) {
+                              const ajustada = ajustarAMultiploDelFormato(escrita, (item as any)?.productUnit || (item as any)?.unit || item?.productName);
+                              if (ajustada !== escrita) updateCartItemQuantity(item.id, ajustada);
+                            }
+                          }}
                           aria-label="Cantidad"
                           data-testid={`v2-cart-quantity-input-${item.id}`}
                           style={{ width: 34, fontSize: 13, fontWeight: 700, textAlign: "center", border: "none", outline: "none", background: "transparent", padding: 0, color: "#0f172a" }}

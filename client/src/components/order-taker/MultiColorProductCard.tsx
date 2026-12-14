@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { getFormatQuantityRules } from "@shared/format-utils";
+import { ajustarAMultiploDelFormato } from "@shared/cantidad-libre";
 
 // ============================================================================
 // MultiColorProductCard — versión PIXEL-EXACTA del prototipo
@@ -120,6 +121,11 @@ export interface MultiColorProductCardProps {
   onAdd: (lines: AddedLine[]) => void;
   /** Layout compacto para móvil: paddings/swatches más chicos y filas en 2 líneas. */
   compact?: boolean;
+  /**
+   * La cantidad escrita a mano se respeta aunque no sea múltiplo del envase
+   * (ej. 7 cuartos). Ver shared/cantidad-libre.ts para quién la tiene.
+   */
+  cantidadLibre?: boolean;
 }
 
 export function MultiColorProductCard({
@@ -127,6 +133,7 @@ export function MultiColorProductCard({
   getAvailableTiers = defaultTiers,
   onAdd,
   compact = false,
+  cantidadLibre = false,
 }: MultiColorProductCardProps) {
   const colors = useMemo(() => Object.keys(product.colors), [product]);
   const allFormats = useMemo(() => {
@@ -190,15 +197,12 @@ export function MultiColorProductCard({
   const setQty = (sku: string, n: number) =>
     setSelected((p) => ({ ...p, [sku]: { ...p[sku], qty: Math.min(99999, Math.max(1, n)) } }));
   // Al salir del input, redondea al múltiplo válido más cercano ≥ mínimo del formato.
+  // Con cantidad libre se deja lo escrito tal cual.
   const snapQty = (sku: string) =>
     setSelected((p) => {
       const line = p[sku];
-      if (!line) return p;
-      const { minQuantity, stepQuantity } = getFormatQuantityRules(line.format);
-      const snapped = stepQuantity > 1
-        ? Math.max(minQuantity, Math.round(line.qty / stepQuantity) * stepQuantity)
-        : Math.max(minQuantity, line.qty);
-      return { ...p, [sku]: { ...line, qty: snapped } };
+      if (!line || cantidadLibre) return p;
+      return { ...p, [sku]: { ...line, qty: ajustarAMultiploDelFormato(line.qty, line.format) } };
     });
 
   // Solo colores disponibles para el envase (formato) seleccionado
@@ -320,7 +324,7 @@ export function MultiColorProductCard({
                   <span style={{ fontSize: 13, fontWeight: 700 }}>{line.color}</span>
                   <span style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
                     <span style={{ fontSize: 9, fontWeight: 700, color: "#fd6301", background: "#fff7ed", border: "1px solid #fde6d3", padding: "1px 6px", borderRadius: 6, whiteSpace: "nowrap", textTransform: "uppercase", letterSpacing: ".02em" }}>{line.format}</span>
-                    {lineStep > 1 && <span style={{ fontSize: 9, fontWeight: 600, color: "#94a3b8", whiteSpace: "nowrap" }}>de a {lineStep}</span>}
+                    {lineStep > 1 && <span title={cantidadLibre ? "Puedes escribir otra cantidad si el cliente la pide" : undefined} style={{ fontSize: 9, fontWeight: 600, color: "#94a3b8", whiteSpace: "nowrap" }}>de a {lineStep}{cantidadLibre ? " · o libre" : ""}</span>}
                     {(() => {
                       const s = Math.floor(Number(v?.stock ?? 0));
                       return (
