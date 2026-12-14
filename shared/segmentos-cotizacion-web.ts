@@ -53,6 +53,13 @@ export interface SegmentoCotizacionWeb {
    * se ofrecen los del área y los equipos de sus supervisores.
    */
   vendedores?: Array<{ id: string; nombre: string }>;
+  /**
+   * Vendedores de una empresa externa (sin cuenta en la intranet) que también se
+   * ofrecen para asignar en este segmento: `empresa` es el código de
+   * EMPRESAS_EXTERNAS y `codigo` el del vendedor en Random. Le llega el correo a
+   * la cuenta de esa empresa, que también ve la cotización asignada.
+   */
+  vendedoresExternos?: Array<{ empresa: string; codigo: string }>;
 }
 
 /** A quién se le avisa una cotización web cuando el segmento no define destinatarios propios. */
@@ -94,6 +101,9 @@ export const SEGMENTOS_COTIZACION_WEB: SegmentoCotizacionWeb[] = [
     label: 'INDUSTRIAL',
     crmSegmento: 'Industrial',
     assignedSegmentLike: ['%industrial%', '%modular%', '%digital%'],
+    // Pablo Rossi Bove (Pinturería del Sur, código PRB en Random) también toma
+    // cotizaciones industriales (dic-2026).
+    vendedoresExternos: [{ empresa: '02', codigo: 'PRB' }],
   },
 ];
 

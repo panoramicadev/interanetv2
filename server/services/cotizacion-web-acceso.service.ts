@@ -47,6 +47,12 @@ export type AccesoCotizacionesWeb =
        */
       soloAsigna?: boolean;
       /**
+       * Código de la empresa externa del gestor (ej. "02"): además ve, cotiza y
+       * cambia el estado de las cotizaciones de otros segmentos asignadas a sus
+       * vendedores de Random (ver `vendedoresExternos`).
+       */
+      empresaExterna?: string;
+      /**
        * Usuario con el permiso "market.cotizaciones_web" que no es supervisor:
        * su salespeople_users.id. Ve solo las asignadas a él; cotiza, cambia
        * estado y anota. No reasigna ni elimina.
@@ -83,7 +89,9 @@ export async function getAccesoCotizacionesWeb(user: any): Promise<AccesoCotizac
   if (!user) return null;
   if (user.role === 'admin') return { todos: true };
   const gestionado = segmentoCotizacionWebDeGestor(user.email);
-  if (gestionado) return { todos: false, segmento: gestionado, soloAsigna: true };
+  if (gestionado) {
+    return { todos: false, segmento: gestionado, soloAsigna: true, empresaExterna: empresaExternaDe(user.email)?.codigo };
+  }
 
   if (!(await userHasPermission(user, PERMISO_COTIZACIONES_WEB))) return null;
 
@@ -107,6 +115,7 @@ export function puedeVerCotizacionWeb(
 ): boolean {
   if (acceso.todos) return true;
   if (acceso.soloDe) return !!asignadoA && asignadoA === acceso.soloDe;
+  if (acceso.empresaExterna && leerVendedorErp(asignadoA)?.empresa === acceso.empresaExterna) return true;
   const seg = getSegmentoCotizacionWeb(segmentoValue);
   return !!acceso.segmento && !!seg && seg.value === acceso.segmento.value;
 }
@@ -154,9 +163,40 @@ export async function vendedoresParaSegmento(segmentoValue?: string | null) {
       .where(and(activo, inArray(salespeopleUsers.email, gestores)));
     for (const g of extra) if (!filas.some(f => f.id === g.id)) filas.push(g);
   }
+  // Vendedores de una empresa externa (Pablo Rossi Bove en Industrial). El
+  // correo y el lead del CRM van a la cuenta de esa empresa.
+  for (const ext of getSegmentoCotizacionWeb(segmentoValue)?.vendedoresExternos ?? []) {
+    const id = idVendedorErp(ext.empresa, ext.codigo);
+    if (filas.some(f => f.id === id)) continue;
+    const cuenta = await cuentaDeEmpresaExterna(ext.empresa);
+    let nombre = ext.codigo;
+    try {
+      const v = (await vendedoresErpDe(ext.empresa)).find(x => x.codigo === ext.codigo);
+      if (v) nombre = v.nombre;
+    } catch {
+      // Random no respondió: se ofrece con el código.
+    }
+    filas.push({ id, nombre, email: cuenta?.email ?? null, role: null });
+  }
   // `nombre` es el visible (lista del segmento o capitalizado); `nombreSistema`
   // el de salespeople_users, que es el que se escribe en el CRM.
-  return filas.map(v => ({ ...v, nombreSistema: v.nombre, nombre: nombreVendedorCotizacionWeb(v.id, v.nombre) }));
+  return filas.map(v => ({
+    ...v,
+    nombreSistema: v.nombre,
+    nombre: esVendedorErp(v.id) ? nombrePropio(v.nombre) : nombreVendedorCotizacionWeb(v.id, v.nombre),
+  }));
+}
+
+/** Cuenta de la intranet de una empresa externa (la del primer correo de EMPRESAS_EXTERNAS). */
+async function cuentaDeEmpresaExterna(codigo: string) {
+  const emp = EMPRESAS_EXTERNAS.find(e => e.codigo === codigo);
+  if (!emp?.emails.length) return null;
+  const [cuenta] = await db
+    .select({ id: salespeopleUsers.id, nombre: salespeopleUsers.salespersonName, email: salespeopleUsers.email })
+    .from(salespeopleUsers)
+    .where(and(activo, inArray(salespeopleUsers.email, emp.emails)))
+    .limit(1);
+  return cuenta ?? null;
 }
 
 async function vendedoresParaSegmentoSinNombre(segmentoValue?: string | null) {
@@ -340,9 +380,15 @@ export async function asignarVendedorCotizacionWeb(
   // El lead del CRM pasa al vendedor. Nunca tumba la asignación.
   // Un vendedor de empresa externa no tiene cuenta: el lead queda a nombre de
   // quien asignó (el gestor, p. ej. Pablo Rossi) y el hito dice a quién se le dio.
+  // Si asigna alguien de fuera de la empresa (el admin), el lead va a la cuenta
+  // de la empresa del vendedor.
   const sinCuenta = esVendedorErp(vendedor.id);
-  const crmVendedorId = sinCuenta ? String(user?.id || vendedor.id) : vendedor.id;
-  const crmVendedorNombre = sinCuenta ? (user?.salespersonName || vendedor.nombreSistema) : vendedor.nombreSistema;
+  const empresaVendedor = leerVendedorErp(vendedor.id)?.empresa;
+  const cuentaEmpresa = sinCuenta && empresaVendedor && empresaExternaDe(user?.email)?.codigo !== empresaVendedor
+    ? await cuentaDeEmpresaExterna(empresaVendedor)
+    : null;
+  const crmVendedorId = cuentaEmpresa?.id ?? (sinCuenta ? String(user?.id || vendedor.id) : vendedor.id);
+  const crmVendedorNombre = cuentaEmpresa?.nombre ?? (sinCuenta ? (user?.salespersonName || vendedor.nombreSistema) : vendedor.nombreSistema);
   if (request.crmSeguimientoId) {
     try {
       const [lead] = await db.select().from(crmSeguimientoClientes)

@@ -77,7 +77,7 @@ function vendedoresAsignables(acceso: any, user: any, segmento?: string | null) 
   return acceso?.soloAsigna ? vendedoresDelGestor(user?.email) : vendedoresParaSegmento(segmento);
 }
 
-/** Corta estado, notas y eliminar al gestor del segmento (sí asigna y cotiza). */
+/** Corta notas y eliminar al gestor del segmento (sí asigna, cotiza y cambia estado). */
 function rechazarSiSoloAsigna(acceso: any, res: any): boolean {
   if (puedeEditarCotizacionWeb(acceso)) return false;
   res.status(403).json({ message: 'Solo puedes ver y asignar vendedor en estas cotizaciones' });
@@ -369,7 +369,9 @@ export function registerB2CRoutes(app: Express) {
       const { status, internalNotes } = req.body;
 
       const cargada = await cargarCotizacionVisible(req, res);
-      if (!cargada || rechazarSiSoloAsigna(cargada.acceso, res)) return;
+      if (!cargada) return;
+      // El gestor del segmento (Pablo Rossi) cambia el estado, pero no las notas.
+      if (internalNotes !== undefined && rechazarSiSoloAsigna(cargada.acceso, res)) return;
 
       if (status !== undefined && !(ESTADOS_COTIZACION_WEB as readonly string[]).includes(status)) {
         return res.status(400).json({ message: 'Estado inválido' });
