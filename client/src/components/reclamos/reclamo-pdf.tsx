@@ -3,8 +3,11 @@ import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { clienteDelReclamo } from "@/lib/reclamo-numero";
 
-// PDF de un reclamo, para la opción "Descargar" del listado de Reclamos. Se carga
-// con import() desde la página para no sumar @react-pdf al módulo de entrada.
+// PDF de un reclamo, para la opción "Descargar" del listado de Reclamos. Es el
+// resumen que se le manda al cliente: no lleva nada interno (quién lo creó, el
+// técnico, el informe técnico o de laboratorio, ni el historial con las notas
+// del equipo). Se carga con import() desde la página para no sumar @react-pdf
+// al módulo de entrada.
 
 export interface ReclamoPdfDatos {
   id: string;
@@ -62,7 +65,7 @@ function Fila({ etiqueta, valor }: { etiqueta: string; valor?: string | null }) 
 }
 
 function ReclamoPdf({ r, etiquetas }: { r: ReclamoPdfDatos; etiquetas: Etiquetas }) {
-  const informe = r.resolucionDescripcion || r.informeLaboratorio;
+  const informe = r.resolucionDescripcion;
   const cliente = clienteDelReclamo(r);
   return (
     <Document title={`Reclamo ${r.numeroTrazabilidad ? `N° ${r.numeroTrazabilidad} ` : ""}${cliente.nombre}`}>
@@ -97,41 +100,16 @@ function ReclamoPdf({ r, etiquetas }: { r: ReclamoPdfDatos; etiquetas: Etiquetas
           <Text style={estilos.parrafo}>{r.description || "—"}</Text>
         </View>
 
-        <View style={estilos.seccion}>
-          <Text style={estilos.seccionTitulo}>Responsables</Text>
-          <Fila etiqueta="Creado por" valor={r.vendedorName} />
-          <Fila etiqueta="Técnico" valor={r.tecnicoName} />
-        </View>
-
-        {r.informeTecnico ? (
-          <View style={estilos.seccion}>
-            <Text style={estilos.seccionTitulo}>Informe técnico</Text>
-            <Text style={estilos.parrafo}>{r.informeTecnico}</Text>
-          </View>
-        ) : null}
-
         {informe ? (
           <View style={estilos.seccion}>
             <Text style={estilos.seccionTitulo}>Resolución</Text>
-            {r.resolucionUsuarioName ? <Fila etiqueta="Cerrado por" valor={r.resolucionUsuarioName} /> : null}
             {r.fechaCierre ? <Fila etiqueta="Cierre" valor={fecha(r.fechaCierre)} /> : null}
             <Text style={estilos.parrafo}>{informe}</Text>
           </View>
         ) : null}
 
-        {r.historial && r.historial.length > 0 ? (
-          <View style={estilos.seccion}>
-            <Text style={estilos.seccionTitulo}>Historial</Text>
-            {r.historial.map((h, i) => (
-              <Text key={i} style={[estilos.parrafo, { marginBottom: 2 }]}>
-                {fecha(h.createdAt, "dd MMM yyyy")} — {etiquetas.estado(h.estadoNuevo)} ({h.userName}){h.notas ? `: ${h.notas}` : ""}
-              </Text>
-            ))}
-          </View>
-        ) : null}
-
         <Text style={estilos.pie} fixed>
-          Documento generado el {fecha(new Date())} desde la intranet de Pinturas Panorámica
+          Documento generado el {fecha(new Date())} · Pinturas Panorámica
         </Text>
       </Page>
     </Document>
@@ -156,5 +134,7 @@ export async function descargarReclamoPdf(r: ReclamoPdfDatos, etiquetas: Etiquet
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  // Liberar el archivo en el mismo instante cancela la descarga en Safari: se
+  // espera, como en las demás descargas de la intranet.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
