@@ -91,7 +91,8 @@ const STATUS_CONFIG: Record<string, { label: string; chip: string; icon: any }> 
   assigned: { label: 'Asignado', chip: 'bg-orange-50 border-orange-200 text-[#fd6301] dark:bg-orange-950/40 dark:border-orange-900', icon: UserCheck },
   contacted: { label: 'Contactado', chip: 'bg-sky-50 border-sky-200 text-sky-700 dark:bg-sky-950/40 dark:border-sky-900 dark:text-sky-300', icon: Phone },
   quoted: { label: 'Cotizado', chip: 'bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-900 dark:text-emerald-300', icon: CheckCircle },
-  sale: { label: 'Venta', chip: 'bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-900 dark:text-emerald-300', icon: DollarSign },
+  // Venta va rellena para no confundirse con Cotizado (pedido del usuario, dic-2026).
+  sale: { label: 'Venta', chip: 'bg-emerald-600 border-emerald-600 text-white dark:bg-emerald-500 dark:border-emerald-500 dark:text-white', icon: DollarSign },
   closed: { label: 'Cerrado', chip: 'bg-slate-50 border-slate-200 text-slate-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300', icon: CheckCircle },
 };
 const ESTADOS = ['pending', 'assigned', 'contacted', 'quoted', 'sale', 'closed'];
@@ -417,7 +418,9 @@ export function SolicitudesWebPanel() {
                         <span className="text-xs text-slate-400 hidden md:inline truncate">· {request.visitorCompany}</span>
                       )}
                     </div>
-                    <p className="text-xs text-slate-400 truncate">{request.visitorEmail}</p>
+                    {/* Bajo el nombre va cuándo llegó el lead, en escritorio y en móvil;
+                        el correo queda en el detalle (pedido del usuario, dic-2026). */}
+                    <p className="text-xs text-slate-400 truncate">{formatDate(request.createdAt)}</p>
                   </div>
 
                   <span
@@ -434,10 +437,6 @@ export function SolicitudesWebPanel() {
                   <span className="hidden lg:inline-flex items-center gap-1 text-xs font-semibold text-slate-500 shrink-0">
                     <Package className="w-3.5 h-3.5" />
                     {request.itemCount} producto{request.itemCount !== 1 ? 's' : ''}
-                  </span>
-
-                  <span className="text-xs text-slate-400 hidden md:block whitespace-nowrap shrink-0">
-                    {formatDate(request.createdAt)}
                   </span>
 
                   <ChevronDown className={cn('w-4 h-4 text-slate-400 shrink-0 ml-auto sm:ml-0 transition-transform', isExpanded && 'rotate-180')} />
