@@ -118,6 +118,8 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
   const [costos, setCostos] = useState<CostosCompra>({});
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [itemLists, setItemLists] = useState<Record<string, string>>({});
+  // Cantidad de cada producto que pidió el cliente: se puede corregir al cotizar.
+  const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [rowApplying, setRowApplying] = useState<Record<string, boolean>>({});
   const [shippingLines, setShippingLines] = useState<ShippingLine[]>([]);
   const [extraLines, setExtraLines] = useState<ExtraLine[]>([]);
@@ -184,13 +186,16 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
     if (!request) return;
     const initial: Record<string, string> = {};
     const initialLists: Record<string, string> = {};
+    const initialQty: Record<string, string> = {};
     (request.items || []).filter(it => !it.agregadoPorVendedor).forEach((it, idx) => {
       const key = `${idx}`;
       initial[key] = it.unitPrice ? String(it.unitPrice) : '';
       initialLists[key] = 'LP01';
+      initialQty[key] = String(it.quantity || 1);
     });
     setPrices(initial);
     setItemLists(initialLists);
+    setQuantities(initialQty);
     setShippingLines([]);
     setExtraLines(
       (request.items || [])
@@ -434,7 +439,7 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
     let productsSubtotal = 0;
     baseItems.forEach((it, idx) => {
       const price = parseFloat(prices[`${idx}`] || '0') || 0;
-      productsSubtotal += Math.round(price * (it.quantity || 0));
+      productsSubtotal += Math.round(price * (parseFloat(quantities[`${idx}`] ?? '') || 0));
     });
     extraLines.forEach(e => {
       productsSubtotal += Math.round((parseFloat(e.quantity) || 0) * (parseFloat(e.unitPrice) || 0));
@@ -448,13 +453,14 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
     const subtotal = productsSubtotal + shippingSubtotal;
     const tax = Math.round(subtotal * TAX_RATE);
     return { productsSubtotal, subtotal, tax, total: subtotal + tax, shippingSubtotal };
-  }, [prices, request, baseItems, extraLines, shippingLines]);
+  }, [prices, quantities, request, baseItems, extraLines, shippingLines]);
 
   const allPriced = useMemo(() => {
     if (!request) return false;
     const itemsOk = baseItems.every((_, idx) => {
       const p = parseFloat(prices[`${idx}`] || '0');
-      return !isNaN(p) && p > 0;
+      const q = parseFloat(quantities[`${idx}`] || '0');
+      return !isNaN(p) && p > 0 && q > 0;
     });
     const extrasOk = extraLines.every(e => (parseFloat(e.quantity) || 0) > 0 && (parseFloat(e.unitPrice) || 0) > 0);
     const shippingOk = shippingLines.every(s => {
@@ -463,13 +469,13 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
       return s.productName.trim().length > 0 && q > 0 && p >= 0;
     });
     return itemsOk && extrasOk && shippingOk;
-  }, [prices, request, baseItems, extraLines, shippingLines]);
+  }, [prices, quantities, request, baseItems, extraLines, shippingLines]);
 
   if (!open || !request) return null;
 
   const handleSubmit = async (andOpenPdf: boolean) => {
     if (!allPriced) {
-      setError('Debes asignar un precio mayor a 0 a cada producto');
+      setError('Cada producto necesita una cantidad y un precio mayores a 0');
       return;
     }
     setSubmitting(true);
@@ -481,6 +487,7 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
           color: it.color,
           format: it.format,
           unitPrice: parseFloat(prices[`${idx}`] || '0') || 0,
+          quantity: parseFloat(quantities[`${idx}`] || '0') || 0,
           priceListCode: modoCosto ? undefined : itemLists[`${idx}`] || undefined,
         })),
         // Siempre va la lista completa: así lo que se sacó acá también sale de la cotización.
@@ -639,7 +646,8 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
                     const isCustom = item.itemType === 'custom_color';
                     const priceVal = prices[`${idx}`] || '';
                     const priceNum = parseFloat(priceVal) || 0;
-                    const line = Math.round(priceNum * (item.quantity || 0));
+                    const qtyVal = quantities[`${idx}`] ?? String(item.quantity || 1);
+                    const line = Math.round(priceNum * (parseFloat(qtyVal) || 0));
 
                     return (
                       <div
@@ -700,13 +708,20 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
                         </div>
 
                         {/* Quantity */}
-                        <div className="text-center shrink-0">
-                          <p className="text-[10px] text-slate-400 uppercase font-bold">
+                        <div className="shrink-0 w-16">
+                          <p className="text-[10px] text-slate-400 uppercase font-bold mb-0.5">
                             Cant.
                           </p>
-                          <p className="text-sm font-bold text-slate-700">
-                            {item.quantity}
-                          </p>
+                          <input
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={qtyVal}
+                            onChange={e =>
+                              setQuantities(prev => ({ ...prev, [`${idx}`]: e.target.value }))
+                            }
+                            className="w-full px-2 py-1.5 border border-slate-300 rounded-lg text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-400"
+                          />
                         </div>
 
                         {/* Per-row price list selector */}
