@@ -96,6 +96,8 @@ export interface PricingItemInput {
   color?: string;
   format?: string;
   unitPrice: number;
+  /** Cantidad corregida al cotizar; si no viene, queda la que pidió el cliente. */
+  quantity?: number;
   priceListCode?: string;
 }
 
@@ -252,10 +254,13 @@ export async function updateQuoteRequestPricing(
 
   const priceMap = new Map<string, number>();
   const listMap = new Map<string, string | undefined>();
+  const qtyMap = new Map<string, number>();
   for (const p of pricingItems) {
     const k = keyOf(p.sku, p.color, p.format);
     priceMap.set(k, Number(p.unitPrice) || 0);
     listMap.set(k, p.priceListCode);
+    const q = Number(p.quantity);
+    if (Number.isFinite(q) && q > 0) qtyMap.set(k, q);
   }
 
   let subtotal = 0;
@@ -266,10 +271,12 @@ export async function updateQuoteRequestPricing(
       priceMap.get(keyOf(item.sku)) ??
       item.unitPrice ??
       0;
-    const lineTotal = Math.round(unitPrice * (item.quantity || 0));
+    const quantity = qtyMap.get(k) ?? item.quantity;
+    const lineTotal = Math.round(unitPrice * (quantity || 0));
     subtotal += lineTotal;
     return {
       ...item,
+      quantity,
       unitPrice,
       lineTotal,
       priceListCode: listMap.get(k) ?? listMap.get(keyOf(item.sku)) ?? item.priceListCode,
