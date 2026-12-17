@@ -5346,6 +5346,19 @@ export const reclamosGenerales = pgTable("reclamos_generales", {
   responsableAreaId: varchar("responsable_area_id"), // FK to users.id (responsable del área asignada)
   responsableAreaName: varchar("responsable_area_name"), // Nombre del responsable del área
 
+  // Vendedor del cliente y su supervisor (dic-2026). Quien registra (vendedorId)
+  // puede ser un técnico u otra persona; el vendedor asignado es obligatorio al
+  // crear y el supervisor se toma del que tiene registrado (editable). Al cerrar
+  // el reclamo se les avisa a los dos para que respondan la solución comercial.
+  vendedorAsignadoId: varchar("vendedor_asignado_id"), // FK a salespeople_users.id
+  vendedorAsignadoName: varchar("vendedor_asignado_name"),
+  supervisorId: varchar("supervisor_id"), // FK a salespeople_users.id
+  supervisorName: varchar("supervisor_name"),
+  solucionComercial: text("solucion_comercial"),
+  solucionComercialUsuarioId: varchar("solucion_comercial_usuario_id"),
+  solucionComercialUsuarioName: varchar("solucion_comercial_usuario_name"),
+  fechaSolucionComercial: timestamp("fecha_solucion_comercial"),
+
   // Derivaciones
   derivadoLaboratorio: boolean("derivado_laboratorio").default(false),
   derivadoProduccion: boolean("derivado_produccion").default(false),

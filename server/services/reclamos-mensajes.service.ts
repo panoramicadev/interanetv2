@@ -69,6 +69,8 @@ export async function contarMensajesSinLeer(yo: Persona): Promise<{ count: numbe
     .select({
       id: reclamosGenerales.id,
       vendedorId: reclamosGenerales.vendedorId,
+      vendedorAsignadoId: reclamosGenerales.vendedorAsignadoId,
+      supervisorId: reclamosGenerales.supervisorId,
       tecnicoId: reclamosGenerales.tecnicoId,
       responsableAreaId: reclamosGenerales.responsableAreaId,
       areaResponsableActual: reclamosGenerales.areaResponsableActual,
@@ -88,7 +90,7 @@ export async function contarMensajesSinLeer(yo: Persona): Promise<{ count: numbe
   const involucrados = new Set<string>();
   for (const r of reclamos) {
     const metido = yo.role === 'admin'
-      || [r.vendedorId, r.tecnicoId, r.responsableAreaId].includes(yo.id)
+      || [r.vendedorId, r.vendedorAsignadoId, r.supervisorId, r.tecnicoId, r.responsableAreaId].includes(yo.id)
       || escribi.has(r.id)
       || (!!miArea && (await areasDelReclamo(r)).has(miArea));
     if (metido) involucrados.add(r.id);
@@ -138,7 +140,8 @@ export async function escribirMensajeReclamo(params: {
 
 /**
  * Manda a la campana (y al teléfono, si lo tiene activado) un aviso de mensaje
- * nuevo a quienes están metidos en el reclamo: quien lo registró, el técnico,
+ * nuevo a quienes están metidos en el reclamo: quien lo registró, el vendedor
+ * asignado y su supervisor, el técnico,
  * el responsable del área, quienes ya escribieron, el equipo del área asignada
  * y los administradores. Nunca a quien escribió.
  */
@@ -146,7 +149,7 @@ export async function avisarMensajeReclamo(reclamo: any, autorId: string, autorN
   const { getRoleArea } = await import('@shared/reclamosAreas');
 
   const destinatarios = new Set<string>(
-    [reclamo.vendedorId, reclamo.tecnicoId, reclamo.responsableAreaId].filter(Boolean),
+    [reclamo.vendedorId, reclamo.vendedorAsignadoId, reclamo.supervisorId, reclamo.tecnicoId, reclamo.responsableAreaId].filter(Boolean),
   );
 
   const escribieron = await db

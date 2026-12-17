@@ -7,7 +7,7 @@ import { executeIncrementalETL, getETLConfig } from "./etl-incremental";
 import { executeNVVETL } from "./etl-nvv";
 import { storage } from "./storage";
 import { startHealthMonitor } from "./etl-health-monitor";
-import { runProductionMigrations, ensureOAuthTables, ensureMarketSubUserColumns, ensureTaskCommentsAudioColumns, ensureSucursalPrefijoColumns, ensureSucursalesRedmat, ensureTintometriaTablas, ensureSolicitudesMuestraTablas, ensureMensajesDestacadosTabla, ensureReclamosNumeroTrazabilidad, migrateProductImageUrls, uploadLocalImagesToObjectStorage, populateProductFamilyAndColor, populateProductSlugs, bootstrapDatabase, syncMissingFundMovements, fixReclamosProduccionEstado } from "./migrations";
+import { runProductionMigrations, ensureOAuthTables, ensureMarketSubUserColumns, ensureTaskCommentsAudioColumns, ensureSucursalPrefijoColumns, ensureSucursalesRedmat, ensureTintometriaTablas, ensureSolicitudesMuestraTablas, ensureMensajesDestacadosTabla, ensureReclamosNumeroTrazabilidad, ensureReclamosVendedorSupervisor, migrateProductImageUrls, uploadLocalImagesToObjectStorage, populateProductFamilyAndColor, populateProductSlugs, bootstrapDatabase, syncMissingFundMovements, fixReclamosProduccionEstado } from "./migrations";
 import { startDailySalesReportScheduler } from "./daily-sales-report";
 import { imputarSucursalesPorPrefijo } from "./utils/sucursal-por-prefijo";
 
@@ -124,6 +124,13 @@ app.use((req, res, next) => {
       await ensureReclamosNumeroTrazabilidad();
     } catch (error: any) {
       console.error('❌ Error al numerar los reclamos:', error.message);
+    }
+    // Reclamos: vendedor asignado, supervisor y solución comercial (dic-2026).
+    // La lista lee estas columnas, así que van antes de atender pedidos.
+    try {
+      await ensureReclamosVendedorSupervisor();
+    } catch (error: any) {
+      console.error('❌ Error al preparar vendedor y supervisor de reclamos:', error.message);
     }
     // Con las fichas listas, cada venta toma el nombre de su ferretería por el
     // prefijo de la orden de compra. Corre acá para que un despliegue lo aplique

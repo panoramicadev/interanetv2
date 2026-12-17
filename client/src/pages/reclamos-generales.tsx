@@ -47,7 +47,8 @@ import {
   FlaskConical,
   Factory,
   Wrench,
-  MessageSquare
+  MessageSquare,
+  Handshake
 } from "lucide-react";
 import type { ReclamoGeneral, ReclamoGeneralPhoto } from "@shared/schema";
 import { RECLAMOS_AREAS, AREA_LABELS, getAreaLabel, getRoleArea } from "@shared/reclamosAreas";
@@ -307,8 +308,33 @@ export default function ReclamosGeneralesPage() {
     areaAsignadaInicial: '',
     description: '',
     gravedad: 'media',
+    vendedorAsignadoId: '',
+    supervisorId: '',
   });
   
+  // Vendedores y supervisores asignables (dic-2026). Al elegir el vendedor se
+  // propone el supervisor que tiene registrado; se puede cambiar.
+  const { data: opcionesVendedor } = useQuery<{
+    vendedores: Array<{ id: string; nombre: string; supervisorId: string | null }>;
+    supervisores: Array<{ id: string; nombre: string }>;
+  }>({
+    queryKey: ['/api/reclamos-generales/opciones-vendedor'],
+    enabled: showNewReclamoModal,
+    staleTime: 5 * 60 * 1000,
+  });
+  const vendedoresReclamo = opcionesVendedor?.vendedores ?? [];
+  const supervisoresReclamo = opcionesVendedor?.supervisores ?? [];
+  const elegirVendedor = (id: string) => {
+    const v = vendedoresReclamo.find((x) => x.id === id);
+    setFormData(prev => ({ ...prev, vendedorAsignadoId: id, supervisorId: v?.supervisorId || '' }));
+  };
+  // Si un vendedor abre un reclamo nuevo, queda propuesto él mismo.
+  useEffect(() => {
+    if (!showNewReclamoModal || isEditMode || formData.vendedorAsignadoId || !user?.id) return;
+    const yo = vendedoresReclamo.find((v) => v.id === user.id);
+    if (yo) setFormData(prev => ({ ...prev, vendedorAsignadoId: yo.id, supervisorId: yo.supervisorId || '' }));
+  }, [showNewReclamoModal, isEditMode, vendedoresReclamo, user?.id]);
+
   const [clientSearchTerm, setClientSearchTerm] = useState("");
   const [debouncedClientSearchTerm, setDebouncedClientSearchTerm] = useState("");
   const [showClientDropdown, setShowClientDropdown] = useState(false);
@@ -615,6 +641,37 @@ export default function ReclamosGeneralesPage() {
     },
   });
 
+  // Solución comercial (dic-2026): la responden el vendedor, el supervisor o un admin
+  // una vez cerrado el reclamo.
+  const [solucionComercialTexto, setSolucionComercialTexto] = useState("");
+  const [editandoSolucionComercial, setEditandoSolucionComercial] = useState(false);
+  useEffect(() => {
+    setSolucionComercialTexto("");
+    setEditandoSolucionComercial(false);
+  }, [selectedReclamoId]);
+  const solucionComercialMutation = useMutation({
+    mutationFn: async ({ reclamoId, solucionComercial }: { reclamoId: string; solucionComercial: string }) => {
+      const response = await apiRequest(`/api/reclamos-generales/${reclamoId}/solucion-comercial`, {
+        method: 'POST',
+        data: { solucionComercial },
+      });
+      return await response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/reclamos-generales'] });
+      setSolucionComercialTexto("");
+      setEditandoSolucionComercial(false);
+      toast({ title: "Solución comercial guardada", description: "Quedó registrada en el reclamo." });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "No se pudo guardar la solución comercial",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Cerrar reclamo mutation
   const cerrarReclamoMutation = useMutation({
     mutationFn: async ({ reclamoId, notas, photos }: { reclamoId: string; notas: string; photos: Array<{ photoUrl: string; description?: string }> }) => {
@@ -821,6 +878,8 @@ export default function ReclamosGeneralesPage() {
       areaAsignadaInicial: '',
       description: '',
       gravedad: 'media',
+      vendedorAsignadoId: '',
+      supervisorId: '',
     });
     setClientSearchTerm('');
     setManualClientEntry(false);
@@ -1135,6 +1194,18 @@ export default function ReclamosGeneralesPage() {
       return;
     }
     
+    // Vendedor obligatorio (dic-2026): quien registra puede no ser el vendedor.
+    if (!formData.vendedorAsignadoId || !formData.supervisorId) {
+      toast({
+        title: "Falta el vendedor",
+        description: !formData.vendedorAsignadoId
+          ? "Asigna el vendedor del cliente antes de guardar el reclamo"
+          : "Elige el supervisor del vendedor",
+        variant: "destructive",
+      });
+      return;
+    }
+
     if (!isEditMode && previewUrls.length === 0) {
       toast({
         title: "Error",
@@ -1167,6 +1238,8 @@ export default function ReclamosGeneralesPage() {
       areaAsignadaInicial: formData.areaAsignadaInicial,
       description: formData.description,
       gravedad: formData.gravedad,
+      vendedorAsignadoId: formData.vendedorAsignadoId,
+      supervisorId: formData.supervisorId,
     };
 
     if (isEditMode && selectedReclamoId) {
@@ -1975,6 +2048,47 @@ export default function ReclamosGeneralesPage() {
                 </div>
               )}
             </div>
+
+            {/* Vendedor del cliente (obligatorio) y su supervisor */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Vendedor <span className="text-red-500">*</span></Label>
+                <Select value={formData.vendedorAsignadoId} onValueChange={elegirVendedor}>
+                  <SelectTrigger data-testid="select-vendedor-reclamo" className={`h-11 ${CAMPO_FORM}`}>
+                    <SelectValue placeholder={opcionesVendedor ? "Elige el vendedor del cliente" : "Cargando vendedores..."} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {vendedoresReclamo.map((v) => (
+                      <SelectItem key={v.id} value={v.id}>{v.nombre}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>Supervisor <span className="text-red-500">*</span></Label>
+                <Select
+                  value={formData.supervisorId}
+                  onValueChange={(value) => setFormData(prev => ({ ...prev, supervisorId: value }))}
+                  disabled={!formData.vendedorAsignadoId}
+                >
+                  <SelectTrigger data-testid="select-supervisor-reclamo" className={`h-11 ${CAMPO_FORM}`}>
+                    <SelectValue placeholder={formData.vendedorAsignadoId ? "Elige el supervisor" : "Primero elige el vendedor"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {supervisoresReclamo.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>{s.nombre}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {formData.vendedorAsignadoId && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {vendedoresReclamo.find(v => v.id === formData.vendedorAsignadoId)?.supervisorId
+                      ? 'Es el supervisor que tiene registrado el vendedor. Puedes cambiarlo.'
+                      : 'Este vendedor no tiene supervisor registrado: elígelo.'}
+                  </p>
+                )}
+              </div>
+            </div>
             </div>
 
             {/* 2 · Problema */}
@@ -2291,6 +2405,8 @@ export default function ReclamosGeneralesPage() {
                             areaAsignadaInicial: reclamoDetails.areaAsignadaInicial || '',
                             description: reclamoDetails.description,
                             gravedad: reclamoDetails.gravedad,
+                            vendedorAsignadoId: reclamoDetails.vendedorAsignadoId || '',
+                            supervisorId: reclamoDetails.supervisorId || '',
                           });
                           setShowDetailModal(false);
                           setShowNewReclamoModal(true);
@@ -2377,6 +2493,94 @@ export default function ReclamosGeneralesPage() {
                   </div>
                 )}
 
+                {/* Solución comercial (dic-2026): con el reclamo cerrado, el vendedor y el
+                    supervisor responden qué se hace con el cliente. */}
+                {estaCerrado(reclamoDetails.estado) && (reclamoDetails.vendedorAsignadoId || reclamoDetails.solucionComercial) && (() => {
+                  const puedeResponder = user?.role === 'admin'
+                    || user?.id === reclamoDetails.vendedorAsignadoId
+                    || user?.id === reclamoDetails.supervisorId;
+                  const verCampoRespuesta = puedeResponder && (!reclamoDetails.solucionComercial || editandoSolucionComercial);
+                  return (
+                    <div
+                      className={`rounded-lg border p-3.5 ${reclamoDetails.solucionComercial
+                        ? 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                        : 'border-orange-200 dark:border-orange-900 bg-orange-50/70 dark:bg-orange-950/30'}`}
+                      data-testid="panel-solucion-comercial"
+                    >
+                      <div className="flex items-center gap-2 mb-2">
+                        <Handshake className="h-4 w-4 text-[#fd6301] shrink-0" />
+                        <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">Solución comercial</span>
+                        {reclamoDetails.solucionComercial ? (
+                          reclamoDetails.solucionComercialUsuarioName && (
+                            <span className="text-xs text-slate-500 dark:text-slate-400">
+                              por {reclamoDetails.solucionComercialUsuarioName}
+                              {reclamoDetails.fechaSolucionComercial && ` · ${format(new Date(reclamoDetails.fechaSolucionComercial), "dd MMM yyyy · HH:mm", { locale: es })}`}
+                            </span>
+                          )
+                        ) : (
+                          <Badge variant="outline" className="text-[10px] border-orange-300 text-[#fd6301] ml-auto">Pendiente</Badge>
+                        )}
+                        {reclamoDetails.solucionComercial && puedeResponder && !editandoSolucionComercial && (
+                          <button
+                            onClick={() => { setSolucionComercialTexto(reclamoDetails.solucionComercial || ''); setEditandoSolucionComercial(true); }}
+                            className="text-xs text-[#fd6301] hover:underline ml-auto flex items-center"
+                            data-testid="button-editar-solucion-comercial"
+                          >
+                            <Edit className="h-3 w-3 mr-1" />Corregir
+                          </button>
+                        )}
+                      </div>
+                      {reclamoDetails.solucionComercial && !editandoSolucionComercial && (
+                        <p className="text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap">{reclamoDetails.solucionComercial}</p>
+                      )}
+                      {!reclamoDetails.solucionComercial && !puedeResponder && (
+                        <p className="text-sm text-slate-600 dark:text-slate-300">
+                          Esperando la respuesta de {[reclamoDetails.vendedorAsignadoName, reclamoDetails.supervisorName].filter(Boolean).join(' o ')}.
+                        </p>
+                      )}
+                      {verCampoRespuesta && (
+                        <div className="space-y-2">
+                          {!reclamoDetails.solucionComercial && (
+                            <p className="text-xs text-slate-600 dark:text-slate-300">
+                              Revisa la resolución y cuenta qué se le ofrece o responde al cliente.
+                            </p>
+                          )}
+                          <Textarea
+                            value={solucionComercialTexto}
+                            onChange={(e) => setSolucionComercialTexto(e.target.value)}
+                            placeholder="Ej: se repone el producto, se aplica nota de crédito, se coordina visita..."
+                            rows={3}
+                            className={CAMPO_FORM}
+                            data-testid="textarea-solucion-comercial"
+                          />
+                          <div className="flex justify-end gap-2">
+                            {editandoSolucionComercial && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="rounded-xl"
+                                onClick={() => { setEditandoSolucionComercial(false); setSolucionComercialTexto(''); }}
+                              >
+                                Cancelar
+                              </Button>
+                            )}
+                            <Button
+                              size="sm"
+                              className="rounded-xl bg-[#fd6301] hover:bg-[#e55a00] text-white"
+                              disabled={solucionComercialTexto.trim().length < 5 || solucionComercialMutation.isPending}
+                              onClick={() => solucionComercialMutation.mutate({ reclamoId: reclamoDetails.id, solucionComercial: solucionComercialTexto.trim() })}
+                              data-testid="button-guardar-solucion-comercial"
+                            >
+                              {solucionComercialMutation.isPending ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Handshake className="h-3.5 w-3.5 mr-1.5" />}
+                              Guardar solución
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {/* ── Compact info grid ── */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                   {/* Motivo */}
@@ -2404,6 +2608,19 @@ export default function ReclamosGeneralesPage() {
                       <p className="text-sm font-medium text-indigo-700 dark:text-indigo-300">
                         {CATEGORIA_RESPONSABLE_OPTIONS.find(c => c.value === reclamoDetails.categoriaResponsable)?.label || reclamoDetails.categoriaResponsable}
                       </p>
+                    </div>
+                  )}
+                  {/* Vendedor asignado y supervisor (dic-2026) */}
+                  {reclamoDetails.vendedorAsignadoName && (
+                    <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 px-3 py-2">
+                      <p className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-medium mb-0.5">Vendedor</p>
+                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">{reclamoDetails.vendedorAsignadoName}</p>
+                    </div>
+                  )}
+                  {reclamoDetails.supervisorName && (
+                    <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 px-3 py-2">
+                      <p className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-medium mb-0.5">Supervisor</p>
+                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">{reclamoDetails.supervisorName}</p>
                     </div>
                   )}
                   {/* Técnico */}

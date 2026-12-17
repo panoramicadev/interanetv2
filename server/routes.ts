@@ -26914,6 +26914,14 @@ export function registerRoutes(app: Express): Server {
     }
   }));
 
+  // Vendedores y supervisores que se pueden asignar a un reclamo (dic-2026).
+  // Va antes de '/:id' para que no lo confunda con un id de reclamo.
+  app.get('/api/reclamos-generales/opciones-vendedor', requireAuth, asyncHandler(async (req: any, res: any) => {
+    if (req.user?.role === 'client') return res.status(403).json({ message: 'Acceso denegado' });
+    const { opcionesVendedorSupervisor } = await import('./services/reclamos-comercial.service');
+    res.json(await opcionesVendedorSupervisor());
+  }));
+
   // Get all reclamos with optional filters
   app.get('/api/reclamos-generales', requireAuth, asyncHandler(async (req: any, res: any) => {
     try {
@@ -27029,6 +27037,16 @@ export function registerRoutes(app: Express): Server {
 
       const userName = user.salespersonName || `${user.firstName} ${user.lastName}`;
 
+      // Vendedor del cliente obligatorio y su supervisor (dic-2026): quien
+      // registra puede no ser el vendedor (p. ej. un técnico de obra).
+      const { resolverVendedorSupervisor } = await import('./services/reclamos-comercial.service');
+      let asignacion;
+      try {
+        asignacion = await resolverVendedorSupervisor(req.body.vendedorAsignadoId, req.body.supervisorId);
+      } catch (e: any) {
+        return res.status(400).json({ message: e.message });
+      }
+
       // Para técnicos de obra: auto-validar el reclamo (saltar paso de validación técnica)
       // El estado va directamente a "en_laboratorio" o según el área asignada
       const isTecnicoObra = user.role === 'tecnico_obra';
@@ -27052,8 +27070,13 @@ export function registerRoutes(app: Express): Server {
       }
 
       // Add vendedor info from authenticated user
+      const {
+        solucionComercial: _sc, solucionComercialUsuarioId: _scu, solucionComercialUsuarioName: _scn, fechaSolucionComercial: _scf,
+        ...cuerpo
+      } = req.body || {};
       const reclamoData = {
-        ...req.body,
+        ...cuerpo,
+        ...asignacion,
         vendedorId: user.id,
         vendedorName: userName,
         estado: estadoInicial,
@@ -27099,7 +27122,20 @@ export function registerRoutes(app: Express): Server {
   // Update reclamo
   app.patch('/api/reclamos-generales/:id', requireAuth, asyncHandler(async (req: any, res: any) => {
     try {
-      const reclamo = await storage.updateReclamoGeneral(req.params.id, req.body);
+      const {
+        solucionComercial: _sc, solucionComercialUsuarioId: _scu, solucionComercialUsuarioName: _scn, fechaSolucionComercial: _scf,
+        vendedorAsignadoId, supervisorId, vendedorAsignadoName: _van, supervisorName: _sn,
+        ...cambios
+      } = req.body || {};
+      if (vendedorAsignadoId !== undefined || supervisorId !== undefined) {
+        const { resolverVendedorSupervisor } = await import('./services/reclamos-comercial.service');
+        try {
+          Object.assign(cambios, await resolverVendedorSupervisor(vendedorAsignadoId, supervisorId));
+        } catch (e: any) {
+          return res.status(400).json({ message: e.message });
+        }
+      }
+      const reclamo = await storage.updateReclamoGeneral(req.params.id, cambios);
       res.json(reclamo);
     } catch (error: any) {
       res.status(500).json({ message: 'Error al actualizar reclamo', error: error.message });
@@ -27325,6 +27361,37 @@ export function registerRoutes(app: Express): Server {
     } catch (error: any) {
       res.status(500).json({ message: 'Error al cerrar reclamo', error: error.message });
     }
+  }));
+
+  // Solución comercial (dic-2026): la responden el vendedor asignado, su
+  // supervisor o un admin, una vez cerrado el reclamo. Se puede corregir.
+  app.post('/api/reclamos-generales/:id/solucion-comercial', requireAuth, asyncHandler(async (req: any, res: any) => {
+    const user = req.user;
+    const texto = typeof req.body?.solucionComercial === 'string' ? req.body.solucionComercial.trim() : '';
+    if (texto.length < 5) {
+      return res.status(400).json({ message: 'Escribe la solución comercial (al menos 5 caracteres)' });
+    }
+    const reclamo = await storage.getReclamoGeneralById(req.params.id);
+    if (!reclamo) return res.status(404).json({ message: 'Reclamo no encontrado' });
+    if (!['cerrado', 'resuelto'].includes(reclamo.estado)) {
+      return res.status(400).json({ message: 'La solución comercial se responde cuando el reclamo está cerrado' });
+    }
+    const { puedeResponderSolucionComercial, guardarSolucionComercial } = await import('./services/reclamos-comercial.service');
+    if (!puedeResponderSolucionComercial(reclamo, user)) {
+      return res.status(403).json({ message: 'Solo el vendedor, el supervisor del reclamo o un administrador pueden responder la solución comercial' });
+    }
+    const userName = user.salespersonName || `${user.firstName} ${user.lastName}`;
+    const yaTenia = !!reclamo.solucionComercial;
+    const actualizado = await guardarSolucionComercial(reclamo.id, texto, { id: user.id, nombre: userName });
+    await storage.createReclamoGeneralHistorial({
+      reclamoId: reclamo.id,
+      estadoAnterior: reclamo.estado,
+      estadoNuevo: reclamo.estado,
+      userId: user.id,
+      userName,
+      notas: yaTenia ? 'Solución comercial corregida' : 'Solución comercial respondida',
+    });
+    res.json(actualizado);
   }));
 
   // Photos operations
