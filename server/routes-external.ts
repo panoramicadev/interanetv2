@@ -2948,6 +2948,19 @@ router.post('/reclamos', requireApiRole(['read_write', 'admin']), async (req: Ap
       return res.status(400).json({ error: 'Client name and motivo are required' });
     }
 
+    // Vendedor obligatorio y su supervisor (dic-2026), igual que en la intranet.
+    // Las opciones salen de GET /api/reclamos-generales/opciones-vendedor.
+    const { resolverVendedorSupervisor } = await import('./services/reclamos-comercial.service');
+    try {
+      Object.assign(reclamoData, await resolverVendedorSupervisor(reclamoData.vendedorAsignadoId, reclamoData.supervisorId));
+    } catch (e: any) {
+      return res.status(400).json({ error: `${e.message} (vendedorAsignadoId, y supervisorId si el vendedor no tiene uno)` });
+    }
+    delete reclamoData.solucionComercial;
+    delete reclamoData.solucionComercialUsuarioId;
+    delete reclamoData.solucionComercialUsuarioName;
+    delete reclamoData.fechaSolucionComercial;
+
     const newReclamo = await storage.createReclamoGeneral(reclamoData);
     res.status(201).json(newReclamo);
   } catch (error) {

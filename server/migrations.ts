@@ -2863,6 +2863,26 @@ export async function ensureMensajesDestacadosTabla(): Promise<void> {
 }
 
 /**
+ * Reclamos: vendedor asignado, su supervisor y la solución comercial (dic-2026).
+ * Solo agrega columnas vacías; los reclamos que ya existen quedan sin vendedor.
+ */
+export async function ensureReclamosVendedorSupervisor(): Promise<void> {
+  await db.execute(sql`
+    ALTER TABLE reclamos_generales
+      ADD COLUMN IF NOT EXISTS vendedor_asignado_id VARCHAR,
+      ADD COLUMN IF NOT EXISTS vendedor_asignado_name VARCHAR,
+      ADD COLUMN IF NOT EXISTS supervisor_id VARCHAR,
+      ADD COLUMN IF NOT EXISTS supervisor_name VARCHAR,
+      ADD COLUMN IF NOT EXISTS solucion_comercial TEXT,
+      ADD COLUMN IF NOT EXISTS solucion_comercial_usuario_id VARCHAR,
+      ADD COLUMN IF NOT EXISTS solucion_comercial_usuario_name VARCHAR,
+      ADD COLUMN IF NOT EXISTS fecha_solucion_comercial TIMESTAMP
+  `);
+  await db.execute(sql`CREATE INDEX IF NOT EXISTS "IDX_reclamos_gen_vendedor_asignado_id" ON reclamos_generales (vendedor_asignado_id)`);
+  await db.execute(sql`CREATE INDEX IF NOT EXISTS "IDX_reclamos_gen_supervisor_id" ON reclamos_generales (supervisor_id)`);
+}
+
+/**
  * Número de trazabilidad de los reclamos (dic-2026): "NN/DD/MM/YY", donde NN
  * es el correlativo del AÑO de Chile (parte en 01 cada 1 de enero, sin importar
  * el cliente) y DD/MM/YY el día del alta: "01/11/11/26", "02/17/11/26"...

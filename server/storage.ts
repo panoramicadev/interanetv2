@@ -20138,6 +20138,10 @@ export class DatabaseStorage implements IStorage {
     // Ejecutar las notificaciones en paralelo
     await Promise.all(notificaciones);
 
+    // Falta la solución comercial: aviso al vendedor y al supervisor (dic-2026).
+    const { avisarCierreParaSolucionComercial } = await import('./services/reclamos-comercial.service');
+    await avisarCierreParaSolucionComercial(updated, userId);
+
     return updated;
   }
 
@@ -20296,6 +20300,10 @@ export class DatabaseStorage implements IStorage {
     // Ejecutar las notificaciones en paralelo
     await Promise.all(notificaciones);
 
+    // Falta la solución comercial: aviso al vendedor y al supervisor (dic-2026).
+    const { avisarCierreParaSolucionComercial } = await import('./services/reclamos-comercial.service');
+    await avisarCierreParaSolucionComercial(updated, userId);
+
     return updated;
   }
 
@@ -20347,6 +20355,10 @@ export class DatabaseStorage implements IStorage {
       userName,
       notas: notasConFotos,
     });
+
+    // Falta la solución comercial: aviso al vendedor y al supervisor (dic-2026).
+    const { avisarCierreParaSolucionComercial } = await import('./services/reclamos-comercial.service');
+    await avisarCierreParaSolucionComercial(updated, userId);
 
     return updated;
   }
