@@ -856,9 +856,16 @@ function DashboardPanoramica() {
   };
 
   // Fetch segments and salespeople for the filter dropdown
+  // Solo los segmentos con movimiento en el período (facturado, NVV o GDV pendiente).
   const { data: segments } = useQuery<string[]>({
-    queryKey: ["/api/goals/data/segments"],
-    staleTime: 5 * 60 * 1000, // 5 min — segments rarely change
+    queryKey: ["/api/goals/data/segments", selectedPeriod, filterType],
+    queryFn: async () => {
+      const params = new URLSearchParams({ period: selectedPeriod, filterType });
+      const response = await fetch(`/api/goals/data/segments?${params}`);
+      if (!response.ok) throw new Error('Failed to fetch segments');
+      return response.json();
+    },
+    staleTime: 5 * 60 * 1000, // 5 min
   });
 
   /**

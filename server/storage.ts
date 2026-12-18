@@ -722,7 +722,7 @@ export interface IStorage {
   deleteGoal(id: string): Promise<void>;
 
   // Data for goals form and filtering
-  getUniqueSegments(): Promise<string[]>;
+  getUniqueSegments(filters?: { startDate?: string; endDate?: string }): Promise<string[]>;
   getUniqueSalespeople(filters?: { startDate?: string; endDate?: string }): Promise<string[]>;
   getUniqueClients(): Promise<string[]>;
   getUniqueSuppliers(): Promise<string[]>;
@@ -6489,7 +6489,9 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Data for goals form
-  async getUniqueSegments(): Promise<string[]> {
+  async getUniqueSegments(filters?: { startDate?: string; endDate?: string }): Promise<string[]> {
+    if (filters?.startDate || filters?.endDate) return this.getSegmentsWithMovement(filters);
+
     const cached = this.getCached<string[]>('uniqueSegments');
     if (cached) return cached;
 
@@ -6516,6 +6518,62 @@ export class DatabaseStorage implements IStorage {
     // Colapsa "Fabricación Modular" / "Industrial" en una sola etiqueta "Industrial".
     const segments = canonicalizeSegmentList(rawSegments);
     this.setCache('uniqueSegments', segments, 300000); // 5 min cache
+    return segments;
+  }
+
+  /**
+   * Segmentos con movimiento en el período: facturado, NVV o GDV pendiente.
+   * Es lo que lista el selector de segmento del dashboard, para no ofrecer
+   * segmentos del maestro (TABRU) que en el período no tienen venta.
+   */
+  private async getSegmentsWithMovement(filters: { startDate?: string; endDate?: string }): Promise<string[]> {
+    const cacheKey = `segmentsWithMovement:${filters.startDate || ''}:${filters.endDate || ''}`;
+    const cached = this.getCached<string[]>(cacheKey);
+    if (cached) return cached;
+
+    const [ventasResult, nvvResult, gdvResult] = await Promise.all([
+      db
+        .selectDistinct({ segment: factVentas.noruen })
+        .from(factVentas)
+        .where(
+          and(
+            sql`${factVentas.noruen} IS NOT NULL AND TRIM(${factVentas.noruen}) != ''`,
+            filters.startDate ? gte(factVentas.feemdo, filters.startDate) : undefined,
+            filters.endDate ? lte(factVentas.feemdo, filters.endDate) : undefined
+          )
+        ),
+      db
+        .selectDistinct({ segment: factNvv.nombre_segmento_cliente })
+        .from(factNvv)
+        .where(
+          and(
+            sql`${factNvv.nombre_segmento_cliente} IS NOT NULL AND TRIM(${factNvv.nombre_segmento_cliente}) != ''`,
+            sql`(${factNvv.eslido} IS NULL OR ${factNvv.eslido} = '')`,
+            filters.startDate ? gte(factNvv.feemdo, filters.startDate) : undefined,
+            filters.endDate ? lte(factNvv.feemdo, filters.endDate) : undefined
+          )
+        ),
+      db
+        .selectDistinct({ segment: factGdv.noruen })
+        .from(factGdv)
+        .where(
+          and(
+            sql`${factGdv.noruen} IS NOT NULL AND TRIM(${factGdv.noruen}) != ''`,
+            sql`(${factGdv.eslido} IS NULL OR ${factGdv.eslido} = '')`,
+            sql`${factGdv.cantidadPendiente} = true`,
+            filters.startDate ? gte(factGdv.feemdo, filters.startDate) : undefined,
+            filters.endDate ? lte(factGdv.feemdo, filters.endDate) : undefined
+          )
+        ),
+    ]);
+
+    const rawSegments = Array.from(new Set(
+      [...ventasResult, ...nvvResult, ...gdvResult]
+        .map((r: any) => (r.segment ?? '').trim())
+        .filter(Boolean)
+    )).sort((a, b) => a.localeCompare(b, 'es'));
+    const segments = canonicalizeSegmentList(rawSegments);
+    this.setCache(cacheKey, segments, 300000); // 5 min cache
     return segments;
   }
 
