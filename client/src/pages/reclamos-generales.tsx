@@ -48,7 +48,8 @@ import {
   Factory,
   Wrench,
   MessageSquare,
-  Handshake
+  Handshake,
+  UserCheck
 } from "lucide-react";
 import type { ReclamoGeneral, ReclamoGeneralPhoto } from "@shared/schema";
 import { RECLAMOS_AREAS, AREA_LABELS, getAreaLabel, getRoleArea } from "@shared/reclamosAreas";
@@ -312,6 +313,10 @@ export default function ReclamosGeneralesPage() {
     supervisorId: '',
   });
   
+  // Asignar o cambiar vendedor de un reclamo que ya existe (abierto o cerrado).
+  const [showAsignarVendedor, setShowAsignarVendedor] = useState(false);
+  const [asignarVendedorForm, setAsignarVendedorForm] = useState({ vendedorAsignadoId: '', supervisorId: '' });
+
   // Vendedores y supervisores asignables (dic-2026). Al elegir el vendedor se
   // propone el supervisor que tiene registrado; se puede cambiar.
   const { data: opcionesVendedor } = useQuery<{
@@ -319,7 +324,7 @@ export default function ReclamosGeneralesPage() {
     supervisores: Array<{ id: string; nombre: string }>;
   }>({
     queryKey: ['/api/reclamos-generales/opciones-vendedor'],
-    enabled: showNewReclamoModal,
+    enabled: showNewReclamoModal || showAsignarVendedor,
     staleTime: 5 * 60 * 1000,
   });
   const vendedoresReclamo = opcionesVendedor?.vendedores ?? [];
@@ -667,6 +672,34 @@ export default function ReclamosGeneralesPage() {
       toast({
         title: "Error",
         description: error?.message || "No se pudo guardar la solución comercial",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const asignarVendedorMutation = useMutation({
+    mutationFn: async ({ reclamoId, vendedorAsignadoId, supervisorId }: { reclamoId: string; vendedorAsignadoId: string; supervisorId: string }) => {
+      const response = await apiRequest(`/api/reclamos-generales/${reclamoId}/vendedor`, {
+        method: 'POST',
+        data: { vendedorAsignadoId, supervisorId },
+      });
+      return await response.json();
+    },
+    onSuccess: (reclamo: any) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/reclamos-generales'] });
+      setShowAsignarVendedor(false);
+      const cerrado = ['cerrado', 'resuelto'].includes(reclamo?.estado) && !reclamo?.solucionComercial;
+      toast({
+        title: "Vendedor asignado",
+        description: cerrado
+          ? "Se les avisó al vendedor y al supervisor que falta la solución comercial."
+          : "Cuando se cierre el reclamo, se les avisará para la solución comercial.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "No se pudo asignar el vendedor",
         variant: "destructive",
       });
     },
@@ -1757,6 +1790,15 @@ export default function ReclamosGeneralesPage() {
                                   {cliente.nombre}
                                 </h3>
                                 <EstadoReclamoChip estado={reclamo.estado} testId={`badge-estado-${reclamo.id}`} />
+                                {!reclamo.vendedorAsignadoId && (
+                                  <span
+                                    className="inline-flex items-center rounded-full border border-orange-300 bg-orange-50 dark:bg-orange-950/30 px-2.5 py-0.5 text-[11px] font-semibold text-[#fd6301]"
+                                    title="Este reclamo todavía no tiene vendedor asignado"
+                                    data-testid={`badge-sin-vendedor-${reclamo.id}`}
+                                  >
+                                    Sin vendedor
+                                  </span>
+                                )}
                                 {(mensajesSinLeer[reclamo.id] ?? 0) > 0 && (
                                   <span
                                     className="inline-flex items-center gap-1.5 rounded-full bg-red-500 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-[0_0_8px_rgba(239,68,68,0.5)]"
@@ -2432,6 +2474,29 @@ export default function ReclamosGeneralesPage() {
                   </div>
                 )}
 
+                {/* Vendedor y supervisor de un reclamo que ya existe, abierto o cerrado (dic-2026). */}
+                {ROLES_CIERRAN_RECLAMO.includes(user?.role || '') && (
+                  <div className="mt-2">
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        setAsignarVendedorForm({
+                          vendedorAsignadoId: reclamoDetails.vendedorAsignadoId || '',
+                          supervisorId: reclamoDetails.supervisorId || '',
+                        });
+                        setShowAsignarVendedor(true);
+                      }}
+                      className={`w-full text-xs font-medium rounded-2xl border ${reclamoDetails.vendedorAsignadoId
+                        ? 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+                        : 'bg-white hover:bg-orange-50 text-[#fd6301] border-white'}`}
+                      data-testid="button-asignar-vendedor"
+                    >
+                      <UserCheck className="h-3.5 w-3.5 mr-1.5" />
+                      {reclamoDetails.vendedorAsignadoId ? 'Cambiar vendedor' : 'Asignar vendedor'}
+                    </Button>
+                  </div>
+                )}
+
                 {/* Action button strip */}
                 {((user?.role === 'laboratorio' && reclamoDetails.estado === 'en_laboratorio') ||
                   ((user?.role?.startsWith('area_') || (user?.role && organizationalRoles.includes(user.role))) && reclamoDetails.estado === 'en_area_responsable') ||
@@ -2884,6 +2949,75 @@ export default function ReclamosGeneralesPage() {
                   Cerrar Reclamo
                 </>
               )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Asignar / cambiar vendedor y supervisor de un reclamo existente (dic-2026) */}
+      <Dialog open={showAsignarVendedor} onOpenChange={setShowAsignarVendedor}>
+        <DialogContent className="max-w-md rounded-2xl" data-sin-brillo>
+          <DialogHeader>
+            <DialogTitle className="text-slate-800 dark:text-slate-100">
+              {reclamoDetails?.vendedorAsignadoId ? 'Cambiar vendedor' : 'Asignar vendedor'}
+            </DialogTitle>
+            <DialogDescription>
+              {reclamoDetails && estaCerrado(reclamoDetails.estado) && !reclamoDetails.solucionComercial
+                ? 'El reclamo ya está cerrado: al guardar, se les avisa al vendedor y al supervisor que falta la solución comercial.'
+                : 'Cuando el reclamo se cierre, se les avisará para que respondan la solución comercial.'}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Vendedor <span className="text-red-500">*</span></Label>
+              <Select
+                value={asignarVendedorForm.vendedorAsignadoId}
+                onValueChange={(id) => {
+                  const v = vendedoresReclamo.find((x) => x.id === id);
+                  setAsignarVendedorForm({ vendedorAsignadoId: id, supervisorId: v?.supervisorId || '' });
+                }}
+              >
+                <SelectTrigger data-testid="select-asignar-vendedor" className={`h-11 ${CAMPO_FORM}`}>
+                  <SelectValue placeholder={opcionesVendedor ? "Elige el vendedor del cliente" : "Cargando vendedores..."} />
+                </SelectTrigger>
+                <SelectContent>
+                  {vendedoresReclamo.map((v) => (
+                    <SelectItem key={v.id} value={v.id}>{v.nombre}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Supervisor <span className="text-red-500">*</span></Label>
+              <Select
+                value={asignarVendedorForm.supervisorId}
+                onValueChange={(id) => setAsignarVendedorForm((prev) => ({ ...prev, supervisorId: id }))}
+                disabled={!asignarVendedorForm.vendedorAsignadoId}
+              >
+                <SelectTrigger data-testid="select-asignar-supervisor" className={`h-11 ${CAMPO_FORM}`}>
+                  <SelectValue placeholder={asignarVendedorForm.vendedorAsignadoId ? "Elige el supervisor" : "Primero elige el vendedor"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {supervisoresReclamo.map((s) => (
+                    <SelectItem key={s.id} value={s.id}>{s.nombre}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {asignarVendedorForm.vendedorAsignadoId && !vendedoresReclamo.find(v => v.id === asignarVendedorForm.vendedorAsignadoId)?.supervisorId && (
+                <p className="text-xs text-slate-500 dark:text-slate-400">Este vendedor no tiene supervisor registrado: elígelo.</p>
+              )}
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="ghost" className="rounded-xl" onClick={() => setShowAsignarVendedor(false)}>Cancelar</Button>
+            <Button
+              className="rounded-xl bg-[#fd6301] hover:bg-[#e35400] text-white"
+              disabled={!asignarVendedorForm.vendedorAsignadoId || !asignarVendedorForm.supervisorId || asignarVendedorMutation.isPending || !reclamoDetails}
+              onClick={() => reclamoDetails && asignarVendedorMutation.mutate({ reclamoId: reclamoDetails.id, ...asignarVendedorForm })}
+              data-testid="button-guardar-asignar-vendedor"
+            >
+              {asignarVendedorMutation.isPending && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
+              Guardar
             </Button>
           </DialogFooter>
         </DialogContent>

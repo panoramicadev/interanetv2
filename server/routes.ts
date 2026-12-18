@@ -27363,6 +27363,52 @@ export function registerRoutes(app: Express): Server {
     }
   }));
 
+  // Asignar o cambiar vendedor y supervisor de un reclamo que ya existe, abierto o
+  // cerrado (dic-2026). Si ya estaba cerrado y falta la solución comercial, se les
+  // avisa en ese momento.
+  app.post('/api/reclamos-generales/:id/vendedor', requireAuth, asyncHandler(async (req: any, res: any) => {
+    const user = req.user;
+    const PUEDEN_ASIGNAR = ['admin', 'supervisor', 'encargado_area', 'tecnico_obra'];
+    if (!PUEDEN_ASIGNAR.includes(user?.role)) {
+      return res.status(403).json({ message: 'Solo el administrador, un supervisor o el técnico de obra pueden asignar el vendedor' });
+    }
+    const reclamo = await storage.getReclamoGeneralById(req.params.id);
+    if (!reclamo) return res.status(404).json({ message: 'Reclamo no encontrado' });
+
+    const { resolverVendedorSupervisor, avisarCierreParaSolucionComercial } = await import('./services/reclamos-comercial.service');
+    let asignacion;
+    try {
+      asignacion = await resolverVendedorSupervisor(req.body?.vendedorAsignadoId, req.body?.supervisorId);
+    } catch (e: any) {
+      return res.status(400).json({ message: e.message });
+    }
+    const actualizado = await storage.updateReclamoGeneral(reclamo.id, asignacion);
+
+    const userName = user.salespersonName || `${user.firstName} ${user.lastName}`;
+    const antes = reclamo.vendedorAsignadoName
+      ? ` (antes: ${reclamo.vendedorAsignadoName} / ${reclamo.supervisorName || 'sin supervisor'})`
+      : '';
+    await storage.createReclamoGeneralHistorial({
+      reclamoId: reclamo.id,
+      estadoAnterior: reclamo.estado,
+      estadoNuevo: reclamo.estado,
+      userId: user.id,
+      userName,
+      notas: `Vendedor asignado: ${asignacion.vendedorAsignadoName} · Supervisor: ${asignacion.supervisorName}${antes}`,
+    });
+
+    // Cerrado y sin solución comercial: avisar solo a quienes entran ahora.
+    if (['cerrado', 'resuelto'].includes(reclamo.estado) && !reclamo.solucionComercial) {
+      const nuevos = {
+        ...actualizado,
+        vendedorAsignadoId: asignacion.vendedorAsignadoId !== reclamo.vendedorAsignadoId ? asignacion.vendedorAsignadoId : null,
+        supervisorId: asignacion.supervisorId !== reclamo.supervisorId ? asignacion.supervisorId : null,
+      };
+      await avisarCierreParaSolucionComercial(nuevos, user.id);
+    }
+    res.json(actualizado);
+  }));
+
   // Solución comercial (dic-2026): la responden el vendedor asignado, su
   // supervisor o un admin, una vez cerrado el reclamo. Se puede corregir.
   app.post('/api/reclamos-generales/:id/solucion-comercial', requireAuth, asyncHandler(async (req: any, res: any) => {
