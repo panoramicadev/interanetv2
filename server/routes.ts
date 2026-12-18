@@ -5778,7 +5778,11 @@ export function registerRoutes(app: Express): Server {
   // Goals form data endpoints
   app.get('/api/goals/data/segments', requireSalesViewAccess, responseCacheMiddleware(120), async (req, res) => {
     try {
-      const segments = await storage.getUniqueSegments();
+      // Con period + filterType solo vienen los segmentos con movimiento en el
+      // período (selector del dashboard); sin ellos, el listado completo.
+      const { period, filterType } = req.query;
+      const dateRange = period && filterType ? getDateRange(period as string, filterType as string) : undefined;
+      const segments = await storage.getUniqueSegments(dateRange);
       res.json(segments);
     } catch (error) {
       console.error("Error fetching segments:", error);
