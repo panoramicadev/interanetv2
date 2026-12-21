@@ -1276,7 +1276,11 @@ export default function EcommerceAdmin() {
 
   const { toast } = useToast();
   const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  // Configuración del Market la trabajan el admin y los supervisores (dic-2026,
+  // pedido para Daniel Hermosilla y Lucas Chaparro). El servidor ya aceptaba a
+  // supervisor en todo lo que usa esta pantalla; antes las secciones se
+  // ocultaban acá.
+  const puedeConfigurar = user?.role === 'admin' || user?.role === 'supervisor';
 
   const catalogForm = useForm<CatalogFormData>({
     resolver: zodResolver(catalogFormSchema),
@@ -1335,10 +1339,10 @@ export default function EcommerceAdmin() {
     return Array.from(colors).sort();
   }, [productos]);
 
-  // Query para obtener vendedores (solo admin)
+  // Query para obtener vendedores (admin y supervisor)
   const { data: salespeople = [], isLoading: isLoadingSalespeople } = useQuery<SalespersonUser[]>({
     queryKey: ['/api/users/salespeople'],
-    enabled: isAdmin,
+    enabled: puedeConfigurar,
   });
 
   // Mutación para actualizar catálogo de vendedor
@@ -2292,12 +2296,12 @@ export default function EcommerceAdmin() {
 
         <TabsContent value="general" className="space-y-6">
           {/* Topbar Configuration Section */}
-          {isAdmin && (
+          {puedeConfigurar && (
             <TopbarConfigSection />
           )}
 
           {/* Banner Management Section */}
-      {isAdmin && (
+      {puedeConfigurar && (
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between">
@@ -2338,7 +2342,7 @@ export default function EcommerceAdmin() {
       )}
 
       {/* Ad Banners Management Section */}
-      {isAdmin && (
+      {puedeConfigurar && (
         <Card>
           <CardHeader>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -2385,22 +2389,22 @@ export default function EcommerceAdmin() {
         </TabsContent>
 
         <TabsContent value="envios" className="space-y-6">
-          {isAdmin && <CheckoutSettings />}
-          {isAdmin && (
+          {puedeConfigurar && <CheckoutSettings />}
+          {puedeConfigurar && (
             <ShippingRatesSection />
           )}
-          {isAdmin && (
+          {puedeConfigurar && (
             <WarehouseManagementSection />
           )}
         </TabsContent>
 
         <TabsContent value="cupones" className="space-y-6">
-          {isAdmin && <CuponesManager />}
+          {puedeConfigurar && <CuponesManager />}
         </TabsContent>
 
         <TabsContent value="catalogos" className="space-y-6">
-          {/* Catálogos Públicos - Solo Admin */}
-      {isAdmin && (
+          {/* Catálogos Públicos - admin y supervisor */}
+      {puedeConfigurar && (
         <div className="space-y-6">
             <Card>
               <CardHeader>
@@ -2658,7 +2662,7 @@ export default function EcommerceAdmin() {
         </TabsContent>
 
         <TabsContent value="tracking" className="space-y-6">
-          {isAdmin ? (
+          {puedeConfigurar ? (
             <TrackingConfigSection />
           ) : (
             <Card>
@@ -2670,7 +2674,7 @@ export default function EcommerceAdmin() {
         </TabsContent>
 
         <TabsContent value="cotizador" className="space-y-6">
-          {isAdmin ? (
+          {puedeConfigurar ? (
             <Card>
               <CardHeader>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -2728,7 +2732,7 @@ export default function EcommerceAdmin() {
         </TabsContent>
 
         <TabsContent value="mailing" className="space-y-6">
-          {isAdmin ? (
+          {puedeConfigurar ? (
             <MailingSection />
           ) : (
             <Card>
