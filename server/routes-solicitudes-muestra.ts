@@ -11,7 +11,8 @@
  *     Cuando la muestra está hecha, laboratorio la marca "lista para retiro":
  *     dónde está y el día en que quedó lista; al vendedor le llega el aviso (nov-2026).
  *  3. cerrada — Franco o laboratorio la cierran cuando la muestra se entregó.
- *     Necesita la NVV.
+ *     Necesita la NVV. Si ya está lista para retiro y la NVV quedó facturada
+ *     completa en Random, se cierra sola (dic-2026, ver cerrarMuestrasFacturadas).
  *     El admin puede reabrirla: vuelve a en_curso conservando la NVV (nov-2026).
  *
  * Quién ve qué:
@@ -22,11 +23,12 @@
  * El correo nunca hace fallar la operación: lo que se guardó queda guardado.
  */
 import type { Express } from 'express';
-import { and, desc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { db } from './db';
 import { requireAuth } from './auth';
 import { requirePermission, userHasPermission } from './permissions';
 import { emailService } from './services/email';
+import { erp } from './obras-ventas';
 import {
   emailLogs,
   emailNotificationSettings,
@@ -336,6 +338,156 @@ async function participantes(s: SolicitudMuestra): Promise<string[]> {
     correos.push(...(await correosDeRoles([...ROLES_LABORATORIO, ...ROLES_LOGISTICA])));
   }
   return Array.from(new Set(correos));
+}
+
+// ── Cierre automático: lista para retiro y ya facturada ────────────────────
+
+/**
+ * Número de la NVV como está en Random. En la solicitud se escribe a mano
+ * ("0000431224", "NVV 431036 RENACER", "NVV #990.", "CON0000989"): los largos
+ * son de la serie normal y los de hasta 4 dígitos, de la serie CON.
+ * Si no se entiende o hay más de uno, null: esa muestra se cierra a mano.
+ */
+export function numeroNvvRandom(texto: string | null | undefined): string | null {
+  const t = String(texto ?? '').toUpperCase();
+  if (/FCV|GDV|BLV/.test(t)) return null; // anotaron otro documento, no la NVV
+  const numeros = (t.match(/\d+/g) ?? []).map((n) => n.replace(/^0+/, '')).filter(Boolean);
+  const serieCon = /CON\s*#?\s*\d/.test(t);
+  const largos = numeros.filter((n) => n.length >= 5 && n.length <= 10);
+  if (!serieCon && largos.length > 0) return largos.length === 1 ? largos[0].padStart(10, '0') : null;
+  return numeros.length === 1 && numeros[0].length <= 7 ? `CON${numeros[0].padStart(7, '0')}` : null;
+}
+
+/** El RUT puede venir con o sin dígito verificador, en la solicitud y en Random. */
+function mismoRut(a: unknown, b: unknown): boolean {
+  const cuerpo = (v: unknown) => String(v ?? '').replace(/[.\s]/g, '').split('-')[0].replace(/^0+/, '');
+  return !!cuerpo(a) && cuerpo(a) === cuerpo(b);
+}
+
+/**
+ * Las facturas de una NVV, solo si está facturada COMPLETA y es de ese cliente;
+ * si no, null. Solo lee Random. Sigue cada línea por IDRST (NVV → guía →
+ * factura, o NVV → factura); las notas de crédito restan.
+ */
+async function facturasDeNvv(nudo: string, rut: string | null): Promise<string[] | null> {
+  const pool = await erp();
+  const nvv = await pool.request().input('nudo', nudo).query(`
+    SELECT d.IDMAEDDO AS ID, n.RTEN,
+           COALESCE(d.CAPRCO2, 0) - COALESCE(d.CAPRNC2, 0) AS CANTIDAD
+    FROM dbo.MAEEDO e
+    JOIN dbo.MAEDDO d ON d.IDMAEEDO = e.IDMAEEDO
+    OUTER APPLY (SELECT TOP 1 m.RTEN FROM dbo.MAEEN m WHERE m.KOEN = e.ENDO) n
+    WHERE e.EMPRESA = '01' AND e.TIDO = 'NVV' AND e.NUDO = @nudo
+  `);
+  const lineas = nvv.recordset;
+  if (lineas.length === 0 || !lineas.every((l: any) => mismoRut(l.RTEN, rut))) return null;
+
+  const facturado = new Map<number, number>();
+  const facturas = new Set<string>();
+  const raizDe = new Map<number, number>(lineas.map((l: any) => [Number(l.ID), Number(l.ID)]));
+  let nivel = Array.from(raizDe.keys());
+  for (let salto = 0; salto < 6 && nivel.length > 0; salto++) {
+    const hijas = await pool.request().query(`
+      SELECT d.IDMAEDDO AS ID, d.IDRST AS ORIGEN, e.TIDO, e.NUDO, COALESCE(d.CAPRCO2, 0) AS CANTIDAD
+      FROM dbo.MAEDDO d
+      JOIN dbo.MAEEDO e ON e.IDMAEEDO = d.IDMAEEDO
+      WHERE d.IDRST IN (${nivel.join(',')})
+        AND (d.ARCHIRST IS NULL OR LTRIM(RTRIM(d.ARCHIRST)) IN ('', 'MAEDDO'))
+    `);
+    nivel = [];
+    for (const h of hijas.recordset) {
+      const id = Number(h.ID);
+      if (raizDe.has(id)) continue;
+      const raiz = raizDe.get(Number(h.ORIGEN))!;
+      raizDe.set(id, raiz);
+      nivel.push(id);
+      const tido = String(h.TIDO ?? '').trim();
+      const signo = tido === 'FCV' || tido === 'BLV' ? 1 : tido === 'NCV' ? -1 : 0;
+      if (signo) facturado.set(raiz, (facturado.get(raiz) ?? 0) + signo * Number(h.CANTIDAD));
+      if (signo > 0) facturas.add(`${tido} ${String(h.NUDO).trim().replace(/^0+/, '')}`);
+    }
+  }
+  const completa = lineas.every((l: any) => (facturado.get(Number(l.ID)) ?? 0) >= Number(l.CANTIDAD) - 0.001);
+  return completa && facturas.size > 0 ? Array.from(facturas) : null;
+}
+
+/**
+ * Muestras en curso, listas para retiro y ya facturadas. Solo lee. Las que un
+ * admin reabrió quedan fuera: si no, se volverían a cerrar solas.
+ */
+export async function muestrasPorCerrar(): Promise<{ solicitud: SolicitudMuestra; facturas: string[] }[]> {
+  const candidatas = await db
+    .select()
+    .from(solicitudesMuestra)
+    .where(
+      and(
+        eq(solicitudesMuestra.estado, 'en_curso'),
+        isNotNull(solicitudesMuestra.listaRegistradaAt),
+        isNotNull(solicitudesMuestra.nvvNumero),
+        sql`NOT EXISTS (SELECT 1 FROM solicitud_muestra_mensajes m WHERE m.solicitud_id = ${solicitudesMuestra.id} AND m.evento = 'reabierta')`,
+      ),
+    );
+  const resultado: { solicitud: SolicitudMuestra; facturas: string[] }[] = [];
+  for (const s of candidatas) {
+    const nudo = numeroNvvRandom(s.nvvNumero);
+    const facturas = nudo ? await facturasDeNvv(nudo, s.clienteRut) : null;
+    if (facturas) resultado.push({ solicitud: s, facturas });
+  }
+  return resultado;
+}
+
+/** Cierra las muestras listas para retiro cuya NVV ya se facturó (pedido del usuario, dic-2026). */
+export async function cerrarMuestrasFacturadas(): Promise<number> {
+  let cerradas = 0;
+  for (const { solicitud: s, facturas } of await muestrasPorCerrar()) {
+    const detalle = facturas.join(', ');
+    // Todo o nada, y solo si sigue en curso con la misma NVV: alguien pudo tocarla recién.
+    const actualizada = await db.transaction(async (tx) => {
+      const [fila] = await tx
+        .update(solicitudesMuestra)
+        .set({
+          estado: 'cerrada',
+          cerradaPorId: null,
+          cerradaPorNombre: 'Cierre automático',
+          cerradaAt: sql`now()`,
+          ultimoMovimientoAt: sql`now()`,
+          updatedAt: sql`now()`,
+        })
+        .where(
+          and(
+            eq(solicitudesMuestra.id, s.id),
+            eq(solicitudesMuestra.estado, 'en_curso'),
+            eq(solicitudesMuestra.nvvNumero, s.nvvNumero!),
+          ),
+        )
+        .returning();
+      if (!fila) return null;
+      await tx.insert(solicitudMuestraMensajes).values({
+        solicitudId: s.id,
+        autorId: null,
+        autorNombre: 'El sistema',
+        autorRol: 'Panorámica',
+        evento: 'cerrada_facturada',
+        texto: `Facturada: ${detalle}`,
+      });
+      return fila;
+    });
+    if (!actualizada) continue;
+    cerradas++;
+
+    const base = (process.env.PUBLIC_APP_URL || process.env.APP_URL || 'https://ai.pinturaspanoramica.cl').replace(/\/+$/, '');
+    enviar({
+      to: await correosDe([s.solicitanteId]),
+      cc: await correosDe([s.supervisorId]),
+      subject: asunto(actualizada, 'Facturada y cerrada'),
+      html: `
+        <p style="font-size:15px;color:#0f172a">La muestra #${actualizada.numero} para ${escapar(actualizada.clienteNombre)}
+          ya está <strong style="color:#047857">facturada</strong> (${escapar(detalle)}) y se cerró automáticamente.</p>
+        <p style="font-size:14px;color:#0f172a">Si todavía no la retiras, está en: <strong>${escapar(actualizada.listaUbicacion)}</strong>.</p>
+        ${boton(`${base}/solicitud-muestra?id=${s.id}`, 'Ver la solicitud')}`,
+    });
+  }
+  return cerradas;
 }
 
 export function registerSolicitudesMuestraRoutes(app: Express) {
