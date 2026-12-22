@@ -145,18 +145,19 @@ export function renderQuoteHtml(
     @page { size: A4; margin: 15mm; }
     body { font-family: Arial, sans-serif; margin: 0; padding: 0; color: #333; font-size: 14px; line-height: 1.4; }
     .container { max-width: 100%; margin: 0 auto; }
-    .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; border-bottom: 2px solid #fd6301; padding-bottom: 15px; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px; border-bottom: 2px solid #fd6301; padding-bottom: 12px; }
     .header-left { flex-shrink: 0; }
     .header-right { text-align: right; }
     .header img { max-height: 60px; width: auto; }
     .header-left svg { height: 60px; width: auto; }
     .header h1 { color: #fd6301; margin: 0; font-size: 24px; font-weight: bold; }
     .header-info { font-size: 13px; color: #374151; margin-top: 8px; }
+    .header-info p { margin: 4px 0 0 0; }
     .section { margin-bottom: 15px; }
     .section h3 { color: #fd6301; margin: 0 0 10px 0; font-size: 16px; font-weight: bold; }
-    .client-info { background-color: #fff7ed; border: 1px solid #fdba74; padding: 12px; border-radius: 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px; }
-    .client-info p { margin: 0 0 8px 0; }
-    .client-observations { grid-column: 1 / -1; margin-top: 8px; padding-top: 8px; border-top: 1px solid #fdba74; }
+    .client-info { background-color: #fff7ed; border: 1px solid #fdba74; padding: 10px 12px; border-radius: 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; font-size: 13px; }
+    .client-info p { margin: 0; }
+    .client-observations { grid-column: 1 / -1; margin-top: 2px; padding-top: 6px; border-top: 1px solid #fdba74; }
     table { width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 13px; table-layout: fixed; }
     th { background: linear-gradient(to right, #fd6301, #e55100); color: white; padding: 8px; text-align: left; font-weight: bold; font-size: 12px; }
     th:nth-child(1) { width: 5%; text-align: center; }
@@ -165,7 +166,7 @@ export function renderQuoteHtml(
     th:nth-child(4) { width: 9%; text-align: center; }
     th:nth-child(5) { width: 15%; text-align: right; }
     th:nth-child(6) { width: 17%; text-align: right; }
-    td { padding: 8px; border-bottom: 1px solid #e5e7eb; vertical-align: middle; }
+    td { padding: 6px 8px; border-bottom: 1px solid #e5e7eb; vertical-align: middle; }
     td:nth-child(1) { text-align: center; }
     td:nth-child(3) { text-align: center; }
     td:nth-child(4) { text-align: center; }
@@ -176,23 +177,24 @@ export function renderQuoteHtml(
     .text-center { text-align: center; }
     .product-name { font-weight: 600; color: #1f2937; font-size: 13px; }
     .product-code { color: #6b7280; font-size: 11px; margin-top: 2px; }
-    .totals { background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 15px; border-radius: 6px; margin-bottom: 15px; }
-    .total-row { display: flex; justify-content: space-between; align-items: center; margin: 6px 0; padding: 0 12px; font-size: 14px; min-height: 24px; }
+    .totals { background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 10px 15px; border-radius: 6px; margin-bottom: 15px; }
+    .total-row { display: flex; justify-content: space-between; align-items: center; margin: 3px 0; padding: 0 12px; font-size: 14px; min-height: 20px; }
     .total-row span:first-child { color: #374151; font-weight: 500; flex-shrink: 0; }
     .total-row span:last-child { display: inline-block; font-weight: 600; text-align: right; width: 120px; flex-shrink: 0; }
-    .final-total { font-size: 16px; font-weight: bold; border-top: 2px solid #e2e8f0; padding-top: 10px; margin-top: 8px; }
+    .final-total { font-size: 16px; font-weight: bold; border-top: 2px solid #e2e8f0; padding-top: 8px; margin-top: 6px; }
     .final-total span:last-child { color: #fd6301; }
     .discount-row span:last-child { color: #10b981; }
     .terms { background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 12px; border-radius: 6px; margin-bottom: 15px; }
     .terms h4 { margin: 0 0 8px 0; font-size: 14px; color: #374151; }
     .terms ul { margin: 0; padding-left: 16px; font-size: 12px; color: #6b7280; }
-    .terms li { margin-bottom: 4px; }
-    .payment-info { background-color: #fff7ed; border: 1px solid #fdba74; padding: 12px; border-radius: 6px; font-size: 12px; }
+    .terms li { margin-bottom: 2px; }
+    .payment-info { background-color: #fff7ed; border: 1px solid #fdba74; padding: 12px; border-radius: 6px; font-size: 12px; break-inside: avoid; page-break-inside: avoid; }
     .payment-info h4 { color: #ea580c; margin: 0 0 10px 0; font-size: 14px; }
-    .payment-info p { margin: 0 0 8px 0; }
+    .payment-info p { margin: 0; }
     .payment-info a { color: #2563eb; text-decoration: underline; word-break: break-all; }
-    .payment-section { margin-bottom: 10px; }
-    .payment-section:last-child { margin-bottom: 0; }
+    .payment-columns { display: flex; gap: 20px; }
+    .payment-section { flex: 1 1 0; min-width: 0; }
+    .payment-section + .payment-section { border-left: 1px solid #fdba74; padding-left: 20px; }
     @media print {
       body { margin: 0; font-size: 12px; }
       .no-print { display: none; }
@@ -310,6 +312,7 @@ export function renderQuoteHtml(
     <div class="section">
       <div class="payment-info">
         <h4>Información de Pagos</h4>
+        <div class="payment-columns">
         <div class="payment-section">
           <p><strong>Link de pagos con tarjetas:</strong><br>
           <a href="https://micrositios.getnet.cl/pinturaspanoramica">https://micrositios.getnet.cl/pinturaspanoramica</a></p>
@@ -320,6 +323,7 @@ export function renderQuoteHtml(
           RUT: 78.652.260-9<br>
           Cuenta Corriente Banco Santander: 2592916-0<br>
           Email: <a href="mailto:contacto@pinturaspanoramica.cl">contacto@pinturaspanoramica.cl</a></p>
+        </div>
         </div>
       </div>
     </div>
