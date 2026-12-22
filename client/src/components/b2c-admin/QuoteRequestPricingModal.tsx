@@ -120,6 +120,9 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
   const [itemLists, setItemLists] = useState<Record<string, string>>({});
   // Cantidad de cada producto que pidió el cliente: se puede corregir al cotizar.
   const [quantities, setQuantities] = useState<Record<string, string>>({});
+  // Productos del cliente que quien cotiza sacó (el cliente se equivocó al pedir).
+  // Por índice de baseItems; al guardar salen de la cotización.
+  const [quitados, setQuitados] = useState<Record<string, boolean>>({});
   const [rowApplying, setRowApplying] = useState<Record<string, boolean>>({});
   const [shippingLines, setShippingLines] = useState<ShippingLine[]>([]);
   const [extraLines, setExtraLines] = useState<ExtraLine[]>([]);
@@ -196,6 +199,7 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
     setPrices(initial);
     setItemLists(initialLists);
     setQuantities(initialQty);
+    setQuitados({});
     setShippingLines([]);
     setExtraLines(
       (request.items || [])
@@ -438,6 +442,7 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
     if (!request) return { productsSubtotal: 0, subtotal: 0, tax: 0, total: 0, shippingSubtotal: 0 };
     let productsSubtotal = 0;
     baseItems.forEach((it, idx) => {
+      if (quitados[`${idx}`]) return;
       const price = parseFloat(prices[`${idx}`] || '0') || 0;
       productsSubtotal += Math.round(price * (parseFloat(quantities[`${idx}`] ?? '') || 0));
     });
@@ -453,11 +458,12 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
     const subtotal = productsSubtotal + shippingSubtotal;
     const tax = Math.round(subtotal * TAX_RATE);
     return { productsSubtotal, subtotal, tax, total: subtotal + tax, shippingSubtotal };
-  }, [prices, quantities, request, baseItems, extraLines, shippingLines]);
+  }, [prices, quantities, request, baseItems, extraLines, shippingLines, quitados]);
 
   const allPriced = useMemo(() => {
     if (!request) return false;
     const itemsOk = baseItems.every((_, idx) => {
+      if (quitados[`${idx}`]) return true;
       const p = parseFloat(prices[`${idx}`] || '0');
       const q = parseFloat(quantities[`${idx}`] || '0');
       return !isNaN(p) && p > 0 && q > 0;
@@ -469,7 +475,12 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
       return s.productName.trim().length > 0 && q > 0 && p >= 0;
     });
     return itemsOk && extrasOk && shippingOk;
-  }, [prices, quantities, request, baseItems, extraLines, shippingLines]);
+  }, [prices, quantities, request, baseItems, extraLines, shippingLines, quitados]);
+
+  // Lo que queda para cotizar: lo del cliente que no se sacó (sin el despacho) más lo sumado.
+  const productosQueQuedan =
+    baseItems.filter((it, idx) => !quitados[`${idx}`] && it.itemType !== 'shipping').length +
+    extraLines.length;
 
   if (!open || !request) return null;
 
@@ -478,18 +489,26 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
       setError('Cada producto necesita una cantidad y un precio mayores a 0');
       return;
     }
+    if (productosQueQuedan === 0) {
+      setError('La cotización tiene que quedar con al menos un producto');
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
       const payload = {
-        items: baseItems.map((it, idx) => ({
+        items: baseItems.flatMap((it, idx) => quitados[`${idx}`] ? [] : [{
           sku: it.sku,
           color: it.color,
           format: it.format,
           unitPrice: parseFloat(prices[`${idx}`] || '0') || 0,
           quantity: parseFloat(quantities[`${idx}`] || '0') || 0,
           priceListCode: modoCosto ? undefined : itemLists[`${idx}`] || undefined,
-        })),
+        }]),
+        // Lo del cliente que se sacó: el servidor lo saca de la cotización.
+        removedItems: baseItems
+          .filter((_, idx) => quitados[`${idx}`])
+          .map(it => ({ sku: it.sku, color: it.color, format: it.format })),
         // Siempre va la lista completa: así lo que se sacó acá también sale de la cotización.
         extraItems: extraLines.map(e => ({
           sku: e.sku,
@@ -643,6 +662,7 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
                 </div>
                 <div className="space-y-2">
                   {baseItems.map((item, idx) => {
+                    if (quitados[`${idx}`]) return null;
                     const isCustom = item.itemType === 'custom_color';
                     const priceVal = prices[`${idx}`] || '';
                     const priceNum = parseFloat(priceVal) || 0;
@@ -803,9 +823,43 @@ export default function QuoteRequestPricingModal({ open, request, onClose, onSuc
                             {line > 0 ? fmtCLP(line) : '—'}
                           </p>
                         </div>
+
+                        {item.itemType !== 'shipping' && <button
+                          type="button"
+                          onClick={() => setQuitados(q => ({ ...q, [`${idx}`]: true }))}
+                          className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0"
+                          title="Quitar de la cotización (el cliente se equivocó)"
+                          data-testid={`quitar-item-cliente-${idx}`}
+                        >
+                          <X className="w-4 h-4" />
+                        </button>}
                       </div>
                     );
                   })}
+
+                  {/* Lo del cliente que se sacó: se puede volver a poner antes de guardar */}
+                  {baseItems.some((_, idx) => quitados[`${idx}`]) && (
+                    <div className="px-3 py-2 rounded-xl border border-dashed border-slate-300 bg-white space-y-1">
+                      <p className="text-[10px] text-slate-400 uppercase font-bold">Quitados de lo que pidió el cliente</p>
+                      {baseItems.map((item, idx) =>
+                        quitados[`${idx}`] ? (
+                          <div key={idx} className="flex items-center justify-between gap-2 text-xs">
+                            <span className="text-slate-500 line-through truncate">
+                              {item.productName}
+                              {item.format ? ` · ${item.format}` : ''} · {item.quantity} u
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setQuitados(q => ({ ...q, [`${idx}`]: false }))}
+                              className="text-[#FF6E23] font-semibold hover:underline shrink-0"
+                            >
+                              Volver a poner
+                            </button>
+                          </div>
+                        ) : null
+                      )}
+                    </div>
+                  )}
 
                   {/* Productos sumados por quien cotiza */}
                   {extraLines.map(extra => {

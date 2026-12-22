@@ -427,7 +427,9 @@ export function registerB2CRoutes(app: Express) {
       const { items, validDays, shippingItems } = req.body;
       const internalNotes = puedeEditarCotizacionWeb(cargada.acceso) ? req.body.internalNotes : undefined;
 
-      if (!Array.isArray(items) || items.length === 0) {
+      // Puede venir vacío si quien cotiza sacó todo lo del cliente y sumó otros
+      // productos; que quede al menos uno se revisa más abajo, con los sumados.
+      if (!Array.isArray(items)) {
         return res.status(400).json({ message: 'Debe incluir al menos un item con precio' });
       }
 
@@ -469,12 +471,27 @@ export function registerB2CRoutes(app: Express) {
         return res.status(400).json({ message: 'Cada producto agregado necesita un precio' });
       }
 
+      // Lo que pidió el cliente y quien cotiza sacó (el cliente se equivocó).
+      const removedItems = Array.isArray(req.body.removedItems)
+        ? req.body.removedItems
+            .map((r: any) => ({
+              sku: String(r?.sku || '').trim(),
+              color: r?.color ? String(r.color) : undefined,
+              format: r?.format ? String(r.format) : undefined,
+            }))
+            .filter((r: any) => r.sku)
+        : [];
+      if (items.length === 0 && !(extraItems && extraItems.length > 0)) {
+        return res.status(400).json({ message: 'La cotización tiene que quedar con al menos un producto' });
+      }
+
       const updated = await updateQuoteRequestPricing(id, items, {
         userId: req.user?.id ? String(req.user.id) : null,
         internalNotes,
         validDays: typeof validDays === 'number' ? validDays : undefined,
         shippingItems: cleanShipping,
         extraItems,
+        removedItems,
       });
 
       if (!updated) {

@@ -236,21 +236,28 @@ export async function updateQuoteRequestPricing(
     /**
      * Los productos sumados por quien cotiza. Si viene, reemplaza a los que se
      * habían sumado antes (así se corrigen o se sacan); si no viene, quedan
-     * como estaban. Lo que pidió el cliente no se toca nunca.
+     * como estaban. Lo que pidió el cliente solo sale si viene en removedItems.
      */
     extraItems?: ExtraItemInput[];
+    /** Productos del cliente que quien cotiza sacó (sku + color + formato). */
+    removedItems?: { sku: string; color?: string; format?: string }[];
   } = {}
 ) {
   const current = await getQuoteRequestById(id);
   if (!current) return null;
 
   const storedItems: QuoteRequestItem[] = (current.items as QuoteRequestItem[]) || [];
-  const currentItems: QuoteRequestItem[] = options.extraItems
-    ? storedItems.filter(it => !it.agregadoPorVendedor)
-    : storedItems;
-
   const keyOf = (sku: string, color?: string, format?: string) =>
     `${sku}__${color || ''}__${format || ''}`.toUpperCase();
+
+  // Lo del cliente que se sacó al cotizar (nunca el despacho ni lo sumado).
+  const quitar = new Set((options.removedItems || []).map(r => keyOf(r.sku, r.color, r.format)));
+  const currentItems: QuoteRequestItem[] = (options.extraItems
+    ? storedItems.filter(it => !it.agregadoPorVendedor)
+    : storedItems
+  ).filter(it =>
+    it.agregadoPorVendedor || it.itemType === 'shipping' || !quitar.has(keyOf(it.sku, it.color, it.format))
+  );
 
   const priceMap = new Map<string, number>();
   const listMap = new Map<string, string | undefined>();
