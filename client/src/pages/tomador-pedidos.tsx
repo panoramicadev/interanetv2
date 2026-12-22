@@ -1124,7 +1124,7 @@ export default function TomadorPedidos({ variant = "v1", builderOnly = false, in
   // Salesperson assignment for admin/supervisor
   const [selectedCreatorId, setSelectedCreatorId] = useState<string>("");
   const isAdminOrSupervisor = user?.role === 'admin' || (user?.role === 'supervisor' || user?.role === 'encargado_area');
-  // Admins, Pablo Rossi, Lucas Chaparro, Patricio y el área de Construcción
+  // Admins, supervisores y Pablo Rossi (Pinturería del Sur)
   // pueden dejar cantidades fuera del múltiplo del envase (ver shared/cantidad-libre.ts).
   const cantidadLibre = puedeCotizarCantidadLibre(user as any);
 
