@@ -77,6 +77,7 @@ const EVENTO: Record<string, string> = {
   lista: "la dejó lista para retiro",
   editada: "la corrigió",
   cerrada: "la cerró: muestra entregada",
+  cerrada_facturada: "la cerró: ya está facturada",
   reabierta: "la reabrió: vuelve a en curso",
 };
 
@@ -152,7 +153,7 @@ export default function SolicitudMuestraPage() {
         <div className="min-w-0">
           <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">Solicitud de Muestra</h1>
           <p className="hidden sm:block text-sm text-slate-500 dark:text-slate-400">
-            Pide una muestra para un cliente: tu supervisor la aprueba, Administración crea la NVV, laboratorio la deja lista para retiro y se cierra cuando se entregó.
+            Pide una muestra para un cliente: tu supervisor la aprueba, Administración crea la NVV, laboratorio la deja lista para retiro y se cierra al entregarla o, sola, cuando ya está facturada.
           </p>
         </div>
       </div>

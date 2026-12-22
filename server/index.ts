@@ -601,6 +601,28 @@ async function initializeBackgroundServices() {
     console.error('Failed to initialize preventive maintenance scheduler:', error.message);
   }
 
+  // Muestras listas para retiro cuya NVV ya se facturó: se cierran solas (cada 30 minutos)
+  try {
+    const { cerrarMuestrasFacturadas } = await import('./routes-solicitudes-muestra');
+    let cerrando = false;
+    const revisarMuestras = async () => {
+      if (cerrando) return;
+      cerrando = true;
+      try {
+        const cerradas = await cerrarMuestrasFacturadas();
+        if (cerradas > 0) log(`🎨 Muestras cerradas por estar facturadas: ${cerradas}`);
+      } catch (error: any) {
+        console.error('[muestras] no se pudo revisar las facturadas:', error.message);
+      } finally {
+        cerrando = false;
+      }
+    };
+    setTimeout(revisarMuestras, 180000);
+    setInterval(revisarMuestras, 30 * 60 * 1000);
+  } catch (error: any) {
+    console.error('Failed to initialize sample auto-close scheduler:', error.message);
+  }
+
   // Start ETL health monitor (runs every 10 minutes)
   try {
     startHealthMonitor(10);
