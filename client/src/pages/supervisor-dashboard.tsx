@@ -1,3 +1,4 @@
+import { puedeEditarMetas } from "@shared/metas-acceso";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -334,6 +335,7 @@ export default function SupervisorDashboard() {
                         Última venta: {salesperson.lastSale || 'N/A'}
                       </p>
                     </div>
+                    {puedeEditarMetas(user) && (
                     <Button
                       variant="outline"
                       size="sm"
@@ -347,6 +349,7 @@ export default function SupervisorDashboard() {
                       <Plus className="h-4 w-4 mr-1" />
                       Meta
                     </Button>
+                    )}
                   </div>
                 </div>
               ))}

@@ -94,6 +94,12 @@ const fmtDate = (s?: string | null) => (s ? new Date(s).toLocaleString("es-CL", 
 /** "1 correo" / "3 correos". */
 const nCorreos = (n: number) => `${fmtNum(n)} ${n === 1 ? "correo" : "correos"}`;
 
+/** Una campaña ya enviada sale sola de la lista al terminar el día; queda en Archivadas. */
+const salioDeLaLista = (c: Campaign) =>
+  ["sent", "partial"].includes(c.status) &&
+  new Date(c.sentAt || c.createdAt).toDateString() !== new Date().toDateString();
+const estaArchivada = (c: Campaign) => !!c.archived || salioDeLaLista(c);
+
 const STATUS_META: Record<string, { label: string; cls: string; icon: any }> = {
   draft: { label: "Borrador", cls: "bg-slate-100 text-slate-700 border-slate-200", icon: FileText },
   scheduled: { label: "Programada", cls: "bg-blue-100 text-blue-700 border-blue-200", icon: Calendar },
@@ -167,9 +173,9 @@ export default function CampanasPage({ embedded = false }: { embedded?: boolean 
     refetchInterval: (q) => ((q.state.data as Campaign[] | undefined)?.some((c) => c.status === "sending") ? 4000 : false),
   });
 
-  const archivedCount = allCampaigns.filter((c) => c.archived).length;
+  const archivedCount = allCampaigns.filter(estaArchivada).length;
   const campaigns = useMemo(
-    () => allCampaigns.filter((c) => (showArchived ? c.archived : !c.archived)),
+    () => allCampaigns.filter((c) => estaArchivada(c) === showArchived),
     [allCampaigns, showArchived],
   );
 
@@ -296,8 +302,8 @@ export default function CampanasPage({ embedded = false }: { embedded?: boolean 
                 <CardTitle>{showArchived ? "Campañas archivadas" : "Tus campañas"}</CardTitle>
                 <CardDescription>
                   {showArchived
-                    ? "Campañas guardadas fuera de la lista principal. Podés restaurarlas cuando quieras."
-                    : "Historial de campañas creadas. Hacé clic para editar, revisar o enviar."}
+                    ? "Campañas ya enviadas en días anteriores y las que archivaste a mano."
+                    : "Borradores, programadas y enviadas hoy. Las enviadas pasan solas a Archivadas al terminar el día."}
                 </CardDescription>
               </div>
               {(archivedCount > 0 || showArchived) && (
@@ -320,11 +326,11 @@ export default function CampanasPage({ embedded = false }: { embedded?: boolean 
               <div className="text-center py-12">
                 <Megaphone className="h-10 w-10 mx-auto text-slate-300 mb-3" />
                 <p className="text-sm text-muted-foreground">
-                  {showArchived ? "No hay campañas archivadas." : "Todavía no creaste campañas."}
+                  {showArchived ? "No hay campañas archivadas." : allCampaigns.length > 0 ? "No tienes campañas pendientes." : "Todavía no creaste campañas."}
                 </p>
                 {!showArchived && (
                   <Button variant="outline" className="mt-4" onClick={() => setCreating(true)}>
-                    <Plus className="h-4 w-4 mr-2" /> Crear la primera
+                    <Plus className="h-4 w-4 mr-2" /> {allCampaigns.length > 0 ? "Nueva campaña" : "Crear la primera"}
                   </Button>
                 )}
               </div>
@@ -368,16 +374,19 @@ export default function CampanasPage({ embedded = false }: { embedded?: boolean 
                               <DropdownMenuItem onClick={() => setEditingId(c.id)}>
                                 <FileText className="h-4 w-4 mr-2" /> Abrir
                               </DropdownMenuItem>
-                              <DropdownMenuItem
-                                disabled={c.status === "sending" || archiveMut.isPending}
-                                onClick={() => archiveMut.mutate({ id: c.id, archived: !c.archived })}
-                              >
-                                {c.archived ? (
-                                  <><ArchiveRestore className="h-4 w-4 mr-2" /> Restaurar</>
-                                ) : (
-                                  <><Archive className="h-4 w-4 mr-2" /> Archivar</>
-                                )}
-                              </DropdownMenuItem>
+                              {/* Las que salieron solas no se restauran: volverían a salir al instante. */}
+                              {!salioDeLaLista(c) && (
+                                <DropdownMenuItem
+                                  disabled={c.status === "sending" || archiveMut.isPending}
+                                  onClick={() => archiveMut.mutate({ id: c.id, archived: !c.archived })}
+                                >
+                                  {c.archived ? (
+                                    <><ArchiveRestore className="h-4 w-4 mr-2" /> Restaurar</>
+                                  ) : (
+                                    <><Archive className="h-4 w-4 mr-2" /> Archivar</>
+                                  )}
+                                </DropdownMenuItem>
+                              )}
                               <DropdownMenuSeparator />
                               <DropdownMenuItem
                                 className="text-red-600 focus:text-red-600"

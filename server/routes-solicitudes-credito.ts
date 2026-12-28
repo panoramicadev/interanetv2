@@ -22,7 +22,7 @@ import type { Express } from 'express';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { db } from './db';
 import { requireAuth } from './auth';
-import { emailService } from './services/email';
+import { enviarAviso } from './services/avisos-correo';
 import {
   emailNotificationSettings,
   insertSolicitudCreditoSchema,
@@ -205,7 +205,8 @@ async function avisarPorCorreo(s: SolicitudCredito): Promise<void> {
   const { to, cc } = destinatarios;
 
   const plazo = s.diasSolicitados ? ` a ${s.diasSolicitados} días` : '';
-  await emailService.sendEmail({
+  await enviarAviso({
+    tipo: 'solicitud_credito',
     to: to.join(', '),
     cc: cc.length ? cc.join(', ') : undefined,
     subject: esAumento(s)
@@ -284,7 +285,8 @@ async function avisarCorreccionPorCorreo(
     )
     .join('');
 
-  await emailService.sendEmail({
+  await enviarAviso({
+    tipo: 'solicitud_credito',
     to: to.join(', '),
     cc: cc.length ? cc.join(', ') : undefined,
     subject: `Solicitud de ${esAumento(s) ? 'aumento de crédito' : 'crédito'} actualizada · ${s.razonSocial}`,
@@ -380,7 +382,8 @@ async function avisarResolucionPorCorreo(s: SolicitudCredito): Promise<void> {
   }
 
   const aprobada = s.estado === 'aprobada';
-  await emailService.sendEmail({
+  await enviarAviso({
+    tipo: 'solicitud_credito',
     to: to.join(', '),
     cc: cc.length ? cc.join(', ') : undefined,
     subject: `${esAumento(s) ? 'Aumento de crédito' : 'Crédito'} ${aprobada ? 'APROBADO' : 'RECHAZADO'} · ${s.razonSocial}${

@@ -1,7 +1,7 @@
 import { db } from './db';
-import { notifications, emailNotificationSettings, emailLogs } from '@shared/schema';
+import { notifications, emailNotificationSettings } from '@shared/schema';
 import { nanoid } from 'nanoid';
-import { emailService } from './services/email';
+import { enviarAviso } from './services/avisos-correo';
 import { wrapEmailContent } from './email-templates';
 import { eq } from 'drizzle-orm';
 import { sendPushForNotification } from './push';
@@ -109,35 +109,7 @@ async function sendEmailForNotification(notificationType: string, title: string,
       : undefined;
 
     for (const recipient of recipients) {
-      try {
-        await emailService.sendEmail({
-          to: recipient,
-          cc: ccRecipients,
-          subject,
-          html: htmlBody,
-        });
-
-        await db.insert(emailLogs).values({
-          recipient,
-          subject,
-          notificationType,
-          status: 'sent',
-          sentAt: new Date(),
-          createdAt: new Date(),
-        });
-
-        console.log(`📧 Email de notificación enviado a ${recipient} (tipo: ${notificationType})`);
-      } catch (error: any) {
-        console.error(`❌ Error enviando email a ${recipient}:`, error.message);
-        await db.insert(emailLogs).values({
-          recipient,
-          subject,
-          notificationType,
-          status: 'failed',
-          errorMessage: error.message,
-          createdAt: new Date(),
-        });
-      }
+      await enviarAviso({ tipo: notificationType, to: recipient, cc: ccRecipients, subject, html: htmlBody });
     }
   } catch (error) {
     console.error('Error en sendEmailForNotification:', error);
@@ -249,29 +221,11 @@ export async function sendAutoCustomerEmail(opts: {
       ? setting.ccRecipients.split(',').map(s => s.trim()).filter(Boolean).join(', ')
       : undefined;
 
-    await emailService.sendEmail({ to: opts.to, cc, subject: opts.subject, html: opts.html });
-    await db.insert(emailLogs).values({
-      recipient: [opts.to, cc].filter(Boolean).join(' | '),
-      subject: opts.subject,
-      notificationType: opts.notificationType,
-      status: 'sent',
-      sentAt: new Date(),
-      createdAt: new Date(),
-    });
-    console.log(`${TAG} ✅ enviado a ${opts.to}${cc ? ` (cc: ${cc})` : ''}`);
-    return true;
+    const resultado = await enviarAviso({ tipo: opts.notificationType, to: opts.to, cc, subject: opts.subject, html: opts.html });
+    // En espera de cupo también cuenta como enviado: sale solo, y repetirlo lo duplicaría.
+    return resultado !== 'failed';
   } catch (error: any) {
     console.error(`${TAG} ❌ error:`, error?.message);
-    try {
-      await db.insert(emailLogs).values({
-        recipient: opts.to,
-        subject: opts.subject,
-        notificationType: opts.notificationType,
-        status: 'failed',
-        errorMessage: error?.message || 'Error desconocido',
-        createdAt: new Date(),
-      });
-    } catch {}
     return false;
   }
 }

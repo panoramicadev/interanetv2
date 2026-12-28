@@ -14,11 +14,14 @@ import { Badge } from "@/components/ui/badge";
 import { Trash2, Edit, Plus, Target, TrendingUp, Users, Building, ChevronDown, ChevronRight, Calendar } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import type { Goal } from "@shared/schema";
+import { puedeEditarMetas } from "@shared/metas-acceso";
 
 export default function Metas() {
   const { toast } = useToast();
   const { isAuthenticated, isLoading, user } = useAuth();
   const [, setLocation] = useLocation();
+  // Solo una cuenta cambia metas; el resto las ve (ver shared/metas-acceso.ts).
+  const editaMetas = puedeEditarMetas(user);
   const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
   
@@ -289,13 +292,15 @@ export default function Metas() {
               <p className="text-muted-foreground text-xs sm:text-sm">
                 {user?.role === 'salesperson'
                   ? 'Tus metas personales de ventas'
-                  : 'Administra las metas de ventas globales, por segmento y por vendedor'
+                  : editaMetas
+                    ? 'Administra las metas de ventas globales, por segmento y por vendedor'
+                    : 'Metas de ventas globales, por segmento y por vendedor'
                 }
               </p>
             </div>
             
-            {/* Show create button for admin and supervisor users */}
-            {(user?.role === 'admin' || (user?.role === 'supervisor' || user?.role === 'encargado_area')) && (
+            {/* Crear: solo quien puede cambiar metas */}
+            {editaMetas && (
               <Button 
                 onClick={() => {
                   setShowCreateForm(true);
@@ -315,8 +320,8 @@ export default function Metas() {
 
         {/* Main Content */}
         <main className="p-3 sm:p-4 lg:p-6 space-y-3 sm:space-y-4 lg:space-y-6">
-          {/* Create/Edit Form - For admin and supervisor users */}
-          {showCreateForm && (user?.role === 'admin' || (user?.role === 'supervisor' || user?.role === 'encargado_area')) && (
+          {/* Formulario: solo quien puede cambiar metas */}
+          {showCreateForm && editaMetas && (
             <Card>
               <CardHeader className="p-3 sm:p-4 lg:p-6">
                 <CardTitle className="text-lg sm:text-xl">
@@ -530,6 +535,7 @@ export default function Metas() {
                                       </div>
                                     </div>
 
+                                    {editaMetas && (
                                     <div className="flex space-x-2 self-end sm:self-center">
                                       <Button
                                         variant="outline"
@@ -548,6 +554,7 @@ export default function Metas() {
                                         <Trash2 className="w-4 h-4" />
                                       </Button>
                                     </div>
+                                    )}
                                   </div>
                                 </CardContent>
                               </Card>
@@ -565,9 +572,9 @@ export default function Metas() {
                   <Target className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
                   <h3 className="text-lg font-semibold mb-2">No hay metas configuradas</h3>
                   <p className="text-muted-foreground mb-4">
-                    Comienza creando tu primera meta de ventas
+                    {editaMetas ? 'Comienza creando tu primera meta de ventas' : 'Todavía no hay metas cargadas'}
                   </p>
-                  {(user?.role === 'admin' || (user?.role === 'supervisor' || user?.role === 'encargado_area')) && (
+                  {editaMetas && (
                     <Button onClick={() => setShowCreateForm(true)}>
                       <Plus className="w-4 h-4 mr-2" />
                       Crear Primera Meta

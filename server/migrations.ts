@@ -2862,6 +2862,29 @@ export async function ensureMensajesDestacadosTabla(): Promise<void> {
   await db.execute(sql`CREATE INDEX IF NOT EXISTS "IDX_mensajes_destacados_creador" ON mensajes_destacados (creado_por_id)`);
 }
 
+/** Avisos por correo en espera de cupo (ver server/services/avisos-correo.ts). Solo crea la tabla. */
+export async function ensureAvisosCorreoTabla(): Promise<void> {
+  await db.execute(sql`
+CREATE TABLE IF NOT EXISTS avisos_correo_pendientes (
+  id VARCHAR PRIMARY KEY DEFAULT gen_random_uuid(),
+  tipo VARCHAR NOT NULL,
+  destinatarios TEXT NOT NULL,
+  copias TEXT,
+  asunto TEXT NOT NULL,
+  html TEXT NOT NULL,
+  log_id VARCHAR,
+  estado VARCHAR(20) NOT NULL DEFAULT 'pendiente',
+  intentos INTEGER NOT NULL DEFAULT 1,
+  ultimo_error TEXT,
+  proximo_intento TIMESTAMPTZ NOT NULL,
+  tomado_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+)
+  `);
+  await db.execute(sql`CREATE INDEX IF NOT EXISTS "IDX_avisos_correo_estado" ON avisos_correo_pendientes (estado, proximo_intento)`);
+}
+
 /**
  * Reclamos: vendedor asignado, su supervisor y la solución comercial (dic-2026).
  * Solo agrega columnas vacías; los reclamos que ya existen quedan sin vendedor.

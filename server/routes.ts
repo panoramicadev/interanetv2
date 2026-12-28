@@ -29,6 +29,7 @@ import multer from "multer";
 import Papa from "papaparse";
 import { nanoid } from "nanoid";
 import { checkDbHealth } from "./db";
+import { requireEditarMetas } from "./middleware/metas-acceso";
 import JSZip from "jszip";
 import unzipper from "unzipper";
 import { Readable } from "stream";
@@ -5714,7 +5715,7 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  app.post('/api/goals', requireAuth, async (req, res) => {
+  app.post('/api/goals', requireAuth, requireEditarMetas, async (req, res) => {
     try {
       // Validate the request body
       const validatedGoal = insertGoalSchema.parse(req.body);
@@ -5738,7 +5739,7 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  app.put('/api/goals/:id', requireAuth, async (req, res) => {
+  app.put('/api/goals/:id', requireAuth, requireEditarMetas, async (req, res) => {
     try {
       const { id } = req.params;
 
@@ -5764,7 +5765,7 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  app.delete('/api/goals/:id', requireAuth, async (req, res) => {
+  app.delete('/api/goals/:id', requireAuth, requireEditarMetas, async (req, res) => {
     try {
       const { id } = req.params;
       await storage.deleteGoal(id);
@@ -7099,7 +7100,7 @@ export function registerRoutes(app: Express): Server {
   });
 
   // Crear meta para vendedor
-  app.post('/api/supervisor/:supervisorId/goals', requireSupervisorPropio, async (req: any, res) => {
+  app.post('/api/supervisor/:supervisorId/goals', requireSupervisorPropio, requireEditarMetas, async (req: any, res) => {
     try {
       // Verificar autenticación
       let userId;
@@ -7148,7 +7149,7 @@ export function registerRoutes(app: Express): Server {
   });
 
   // Editar meta existente
-  app.put('/api/supervisor/:supervisorId/goals/:goalId', requireSupervisorPropio, async (req: any, res) => {
+  app.put('/api/supervisor/:supervisorId/goals/:goalId', requireSupervisorPropio, requireEditarMetas, async (req: any, res) => {
     try {
       // Verificar autenticación
       let userId;
@@ -24437,8 +24438,10 @@ export function registerRoutes(app: Express): Server {
     try {
       const logs = await db.select()
         .from(emailLogs)
+        // Solo las últimas 2 semanas: lo anterior queda guardado, pero no se muestra.
+        .where(gte(emailLogs.createdAt, new Date(Date.now() - 14 * 24 * 60 * 60 * 1000)))
         .orderBy(desc(emailLogs.createdAt))
-        .limit(100);
+        .limit(500);
       res.json(logs);
     } catch (error: any) {
       console.error('❌ Error al obtener historial de correos:', error);

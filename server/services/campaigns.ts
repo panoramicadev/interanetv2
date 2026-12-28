@@ -1,4 +1,4 @@
-import { and, eq, inArray, lte, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { db } from '../db';
 import {
   emailCampaigns,
@@ -9,6 +9,7 @@ import {
   type EmailCampaign,
 } from '../../shared/schema';
 import { emailService } from './email';
+import { esRechazoPorCupo, hayAvisosEnEspera } from './avisos-correo';
 import { renderCampaignEmail } from '../../shared/campaign-email';
 
 const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || 'https://ai.pinturaspanoramica.cl').replace(/\/$/, '');
@@ -18,6 +19,34 @@ const CAMPAIGN_LOGO_URL = `${PUBLIC_BASE_URL}/panoramica-logo-white.png`;
 // planes base). Enviamos secuencialmente con una pausa; para volúmenes muy
 // grandes se puede migrar a la Batch API de Resend más adelante.
 const SEND_DELAY_MS = 350;
+
+// Las campañas y los avisos de la intranet (crédito, pedidos, muestras) gastan el
+// mismo cupo diario de Resend, que ronda los 200 correos. Una campaña de 190 se lo
+// llevaba entero y los avisos dejaban de salir. Con este tope queda lugar para
+// ellos; si se amplía el plan, se sube con CAMPANAS_MAX_DIARIO.
+const MAX_DIARIO = Number(process.env.CAMPANAS_MAX_DIARIO) > 0 ? Number(process.env.CAMPANAS_MAX_DIARIO) : 100;
+const HORA_MS = 60 * 60_000;
+
+/** Si la campaña tiene que esperar, hasta cuándo; null si puede seguir. */
+async function esperarHasta(): Promise<Date | null> {
+  if (await hayAvisosEnEspera()) return new Date(Date.now() + HORA_MS);
+  const [uso] = await db
+    .select({ n: sql<number>`count(*)::int`, ultimo: sql<string | null>`max(${emailCampaignRecipients.sentAt})::text` })
+    .from(emailCampaignRecipients)
+    .where(and(eq(emailCampaignRecipients.status, 'sent'), gte(emailCampaignRecipients.sentAt, new Date(Date.now() - 24 * HORA_MS))));
+  if (!uso || uso.n < MAX_DIARIO) return null;
+  // sent_at se guarda en UTC y sin zona.
+  const ultimo = uso.ultimo ? new Date(`${uso.ultimo.replace(' ', 'T')}Z`).getTime() : Date.now();
+  return new Date(ultimo + 24 * HORA_MS + 60_000);
+}
+
+/** Deja la campaña programada con lo que le falta: el scheduler la retoma sola. */
+async function pausarCampana(campaignId: string, hasta: Date): Promise<void> {
+  await db.update(emailCampaigns)
+    .set({ status: 'scheduled', scheduledAt: hasta, updatedAt: new Date() })
+    .where(eq(emailCampaigns.id, campaignId));
+  console.log(`[campaigns] ${campaignId} en pausa por cupo hasta ${hasta.toISOString()}`);
+}
 
 // Campañas que se están procesando ahora mismo, para evitar dobles envíos si
 // el endpoint se llama dos veces o el scheduler pisa un envío manual.
@@ -191,6 +220,12 @@ export async function processCampaignSend(campaignId: string): Promise<void> {
         continue;
       }
 
+      const hasta = await esperarHasta();
+      if (hasta) {
+        await pausarCampana(campaignId, hasta);
+        return;
+      }
+
       try {
         await emailService.sendEmail({
           to: email,
@@ -208,6 +243,11 @@ export async function processCampaignSend(campaignId: string): Promise<void> {
           .set({ sentCount: sql`${emailCampaigns.sentCount} + 1`, updatedAt: new Date() })
           .where(eq(emailCampaigns.id, campaignId));
       } catch (err: any) {
+        if (esRechazoPorCupo(err)) {
+          // No salió: el destinatario sigue pendiente y no se cuenta como fallido.
+          await pausarCampana(campaignId, new Date(Date.now() + HORA_MS));
+          return;
+        }
         await db
           .update(emailCampaignRecipients)
           .set({ status: 'failed', errorMessage: err?.message?.slice(0, 500) || 'Error desconocido' })

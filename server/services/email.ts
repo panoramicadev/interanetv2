@@ -166,7 +166,8 @@ class EmailService {
         });
         if (error) {
           console.error(`${ETAG} ❌ Resend error:`, error);
-          throw new Error((error as any)?.message || 'Error de Resend al enviar correo');
+          // `codigo` permite distinguir un rechazo por cupo (ver avisos-correo.ts).
+          throw Object.assign(new Error((error as any)?.message || 'Error de Resend al enviar correo'), { codigo: (error as any)?.name });
         }
         console.log(`${ETAG} ✅ enviado vía Resend:`, data?.id);
         return true;

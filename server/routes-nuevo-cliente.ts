@@ -18,7 +18,7 @@ import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { sql } from 'drizzle-orm';
 import { db } from './db';
 import { requireAuth } from './auth';
-import { emailService } from './services/email';
+import { enviarAviso } from './services/avisos-correo';
 import {
   CONDICIONES_VENTA_NUEVO_CLIENTE,
   emailNotificationSettings,
@@ -216,7 +216,8 @@ async function avisarCorreccionPorCorreo(
     )
     .join('');
 
-  await emailService.sendEmail({
+  await enviarAviso({
+    tipo: 'solicitud_nuevo_cliente',
     to: to.join(', '),
     cc: cc.length ? cc.join(', ') : undefined,
     subject: `Nuevo cliente actualizado · ${s.razonSocial} · ${s.rut}`,
@@ -233,7 +234,8 @@ async function avisarCorreccionPorCorreo(
 async function avisarPorCorreo(s: SolicitudNuevoCliente): Promise<void> {
   const { to, cc } = await destinatariosDeLaSolicitud(s);
 
-  await emailService.sendEmail({
+  await enviarAviso({
+    tipo: 'solicitud_nuevo_cliente',
     to: to.join(', '),
     cc: cc.length ? cc.join(', ') : undefined,
     subject: `Nuevo cliente · ${s.razonSocial} · ${s.rut}`,

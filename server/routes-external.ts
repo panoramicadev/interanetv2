@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { storage } from './storage';
 import { validateApiKey, requireApiRole, type ApiAuthRequest } from './middleware/api-auth';
+import { requireEditarMetasExterno } from './middleware/metas-acceso';
 import bcrypt from 'bcryptjs';
 import { nanoid } from 'nanoid';
 import { db } from './db';
@@ -9304,7 +9305,7 @@ router.get('/finanzas/metas/:id', FIN_READ, async (req: ApiAuthRequest, res) => 
   }
 });
 
-router.post('/finanzas/metas', FIN_ADMIN, async (req: ApiAuthRequest, res) => {
+router.post('/finanzas/metas', FIN_ADMIN, requireEditarMetasExterno, async (req: ApiAuthRequest, res) => {
   try {
     const validated = insertGoalSchema.parse(req.body);
     if (validated.type === 'global') validated.target = null;
@@ -9316,7 +9317,7 @@ router.post('/finanzas/metas', FIN_ADMIN, async (req: ApiAuthRequest, res) => {
   }
 });
 
-router.patch('/finanzas/metas/:id', FIN_ADMIN, async (req: ApiAuthRequest, res) => {
+router.patch('/finanzas/metas/:id', FIN_ADMIN, requireEditarMetasExterno, async (req: ApiAuthRequest, res) => {
   try {
     const validated = insertGoalSchema.partial().parse(req.body);
     if (validated.type === 'global') validated.target = null;
@@ -9328,7 +9329,7 @@ router.patch('/finanzas/metas/:id', FIN_ADMIN, async (req: ApiAuthRequest, res) 
   }
 });
 
-router.delete('/finanzas/metas/:id', FIN_ADMIN, async (req: ApiAuthRequest, res) => {
+router.delete('/finanzas/metas/:id', FIN_ADMIN, requireEditarMetasExterno, async (req: ApiAuthRequest, res) => {
   try {
     await storage.deleteGoal(req.params.id);
     res.json({ success: true });
