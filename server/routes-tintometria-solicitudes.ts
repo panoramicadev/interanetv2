@@ -24,7 +24,7 @@ import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db } from './db';
 import { requireAuth } from './auth';
 import { requirePermission, userHasPermission } from './permissions';
-import { emailService } from './services/email';
+import { enviarAviso } from './services/avisos-correo';
 import {
   emailNotificationSettings,
   formulaGramosSchema,
@@ -137,7 +137,7 @@ const boton = (url: string, texto: string) =>
     ? `<p style="margin:16px 0"><a href="${url}" style="background:#fd6301;color:#fff;padding:10px 16px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px">${texto}</a></p>`
     : '';
 
-/** Manda un correo sin frenar nada: si falla, queda en el log. */
+/** Manda un correo sin frenar nada: queda anotado y, si no hay cupo, se reintenta. */
 function enviar(opciones: { to: string[]; cc?: string[]; subject: string; html: string }) {
   const to = Array.from(new Set(opciones.to));
   const cc = Array.from(new Set(opciones.cc ?? [])).filter((e) => !to.includes(e));
@@ -145,9 +145,7 @@ function enviar(opciones: { to: string[]; cc?: string[]; subject: string; html: 
     console.warn('[laboratorio] aviso sin destinatarios:', opciones.subject);
     return;
   }
-  emailService
-    .sendEmail({ to: to.join(', '), cc: cc.length ? cc.join(', ') : undefined, subject: opciones.subject, html: opciones.html })
-    .catch((error: any) => console.error('[laboratorio] no se pudo enviar el aviso:', error?.message));
+  void enviarAviso({ tipo: 'solicitud_laboratorio', to: to.join(', '), cc: cc.length ? cc.join(', ') : undefined, subject: opciones.subject, html: opciones.html });
 }
 
 /**

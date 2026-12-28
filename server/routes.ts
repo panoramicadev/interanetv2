@@ -24438,8 +24438,10 @@ export function registerRoutes(app: Express): Server {
     try {
       const logs = await db.select()
         .from(emailLogs)
+        // Solo las últimas 2 semanas: lo anterior queda guardado, pero no se muestra.
+        .where(gte(emailLogs.createdAt, new Date(Date.now() - 14 * 24 * 60 * 60 * 1000)))
         .orderBy(desc(emailLogs.createdAt))
-        .limit(100);
+        .limit(500);
       res.json(logs);
     } catch (error: any) {
       console.error('❌ Error al obtener historial de correos:', error);

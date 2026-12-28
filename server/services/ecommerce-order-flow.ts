@@ -14,7 +14,8 @@
  */
 import { storage } from '../storage';
 import * as NotifyHelper from '../notifications-helper';
-import { emailService } from './email';
+import { enviarAviso } from './avisos-correo';
+import { vendedorDeLaFicha } from './vendedor-cliente';
 import { formatRutDisplay, rutMatchKey } from '@shared/rut';
 
 /*
@@ -80,7 +81,8 @@ export async function notificarPedidoPorAprobar(datos: {
           price: Number(it.totalPriceAfterDiscount ?? it.totalPrice) || undefined,
         })),
       });
-      await emailService.sendEmail({
+      await enviarAviso({
+        tipo: 'pedido_por_aprobar',
         to: titular.email,
         subject: built.subject,
         html: built.html,
@@ -151,8 +153,10 @@ async function resolverEquipoComercial(
     }
   }
 
-  // Sin supervisor directo caemos al del segmento del vendedor.
-  const segmento = (vendedor as any)?.assignedSegment;
+  // Sin supervisor directo caemos al del segmento del vendedor. Si el vendedor
+  // ya es supervisor, no hay nadie más arriba a quien avisar.
+  const esJefe = ['supervisor', 'encargado_area'].includes((vendedor as any)?.role);
+  const segmento = esJefe ? null : (vendedor as any)?.assignedSegment;
   if (!supervisor && segmento) {
     const { salespeopleUsers } = await import('@shared/schema');
     const { and, eq, inArray, isNotNull, ne } = await import('drizzle-orm');
@@ -288,7 +292,8 @@ export async function avisarPedidoNuevo(datos: AvisoPedidoNuevo): Promise<void> 
   try {
     const { buildOrderInternalNotifyEmail } = await import('../email-templates');
     const built = buildOrderInternalNotifyEmail(datosCorreoInterno(datos, itemsParaCorreo));
-    await emailService.sendEmail({
+    await enviarAviso({
+      tipo: 'pedido_interno',
       to: 'contacto@pinturaspanoramica.cl',
       cc: copiasAvisoInterno(datos).join(', '),
       subject: built.subject,
@@ -298,7 +303,8 @@ export async function avisarPedidoNuevo(datos: AvisoPedidoNuevo): Promise<void> 
     console.warn('Warning: internal order notification email failed:', internalErr);
   }
 
-  await notificarEquipoComercial(datos);
+  // Quien ya va en copia del aviso interno no recibe el mismo pedido dos veces.
+  await notificarEquipoComercial(datos, copiasAvisoInterno(datos));
 }
 
 /** Copia fija del aviso interno, para todos los pedidos. */
@@ -383,11 +389,12 @@ function datosCorreoInterno(
  * De paso deja registrado en el pedido a qué supervisor se le avisó
  * (`assignedSupervisorId`), que hasta ahora nunca se llenaba.
  */
-export async function notificarEquipoComercial(datos: AvisoPedidoNuevo): Promise<void> {
-  const { order, clientName, total, assignedSalespersonId } = datos;
+export async function notificarEquipoComercial(datos: AvisoPedidoNuevo, yaAvisados: string[] = []): Promise<void> {
+  const { order, clientName, total } = datos;
   const refPedido = order.trackingCode || order.id;
 
   try {
+    const assignedSalespersonId = datos.assignedSalespersonId || await vendedorDeLaFicha(datos.client);
     const destinatarios = await resolverEquipoComercial(assignedSalespersonId);
     if (destinatarios.length === 0) {
       console.warn(`[pedido ${refPedido}] sin vendedor ni supervisor a quién avisar (vendedor asignado: ${assignedSalespersonId || 'ninguno'})`);
@@ -403,18 +410,21 @@ export async function notificarEquipoComercial(datos: AvisoPedidoNuevo): Promise
     const { buildOrderInternalNotifyEmail } = await import('../email-templates');
 
     // Uno por uno: si a alguno le falla el correo, el otro igual se entera.
+    const avisados = new Set(yaAvisados.map((e) => e.trim().toLowerCase()));
     for (const destinatario of destinatarios) {
+      if (avisados.has(destinatario.email.trim().toLowerCase())) continue;
       try {
         const built = buildOrderInternalNotifyEmail({
           ...base,
           recipientIntro: `${destinatario.nombre}: recibes este aviso porque ${destinatario.motivo}. El pedido ya está en la intranet.`,
         });
-        await emailService.sendEmail({
+        const resultado = await enviarAviso({
+          tipo: 'pedido_equipo',
           to: destinatario.email,
           subject: built.subject,
           html: built.html,
         });
-        console.log(`[pedido ${refPedido}] aviso al ${destinatario.rol}: ${destinatario.email} — ${clientName} $${Number(total).toFixed(0)}`);
+        console.log(`[pedido ${refPedido}] aviso al ${destinatario.rol} (${resultado}): ${destinatario.email} — ${clientName} $${Number(total).toFixed(0)}`);
       } catch (envioErr) {
         console.warn(`Warning: correo al ${destinatario.rol} (${destinatario.email}) falló:`, envioErr);
       }

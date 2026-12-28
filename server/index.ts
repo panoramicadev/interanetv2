@@ -7,7 +7,7 @@ import { executeIncrementalETL, getETLConfig } from "./etl-incremental";
 import { executeNVVETL } from "./etl-nvv";
 import { storage } from "./storage";
 import { startHealthMonitor } from "./etl-health-monitor";
-import { runProductionMigrations, ensureOAuthTables, ensureMarketSubUserColumns, ensureTaskCommentsAudioColumns, ensureSucursalPrefijoColumns, ensureSucursalesRedmat, ensureTintometriaTablas, ensureSolicitudesMuestraTablas, ensureMensajesDestacadosTabla, ensureReclamosNumeroTrazabilidad, ensureReclamosVendedorSupervisor, migrateProductImageUrls, uploadLocalImagesToObjectStorage, populateProductFamilyAndColor, populateProductSlugs, bootstrapDatabase, syncMissingFundMovements, fixReclamosProduccionEstado } from "./migrations";
+import { runProductionMigrations, ensureOAuthTables, ensureMarketSubUserColumns, ensureTaskCommentsAudioColumns, ensureSucursalPrefijoColumns, ensureSucursalesRedmat, ensureTintometriaTablas, ensureSolicitudesMuestraTablas, ensureMensajesDestacadosTabla, ensureAvisosCorreoTabla, ensureReclamosNumeroTrazabilidad, ensureReclamosVendedorSupervisor, migrateProductImageUrls, uploadLocalImagesToObjectStorage, populateProductFamilyAndColor, populateProductSlugs, bootstrapDatabase, syncMissingFundMovements, fixReclamosProduccionEstado } from "./migrations";
 import { startDailySalesReportScheduler } from "./daily-sales-report";
 import { imputarSucursalesPorPrefijo } from "./utils/sucursal-por-prefijo";
 
@@ -118,6 +118,12 @@ app.use((req, res, next) => {
     } catch (error: any) {
       console.error('❌ Error al preparar la tabla de mensajes destacados:', error.message);
     }
+    // Avisos por correo en espera de cupo.
+    try {
+      await ensureAvisosCorreoTabla();
+    } catch (error: any) {
+      console.error('❌ Error al preparar la tabla de avisos por correo:', error.message);
+    }
     // Reclamos: número de trazabilidad (01/26/11/26). La lista y el alta leen
     // estas columnas, así que no pueden esperar al bucle de migraciones.
     try {
@@ -190,6 +196,8 @@ app.use((req, res, next) => {
   } else {
     const { startCampaignScheduler } = await import('./services/campaigns');
     startCampaignScheduler();
+    const { iniciarReintentoDeAvisos } = await import('./services/avisos-correo');
+    iniciarReintentoDeAvisos();
   }
 
   // Rendición de gastos v2: informes, catálogos, historial y reportes PDF/Excel
