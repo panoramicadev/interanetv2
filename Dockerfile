@@ -148,6 +148,8 @@ COPY --from=builder /app/shared ./shared
 COPY --from=builder /app/migrations ./migrations
 # CSV de regiones que el server lee en runtime (comunaRegionService.ts).
 COPY --from=builder /app/attached_assets ./attached_assets
+# Mapa de Mercado: pantallas que el server lee en runtime (server/mapa).
+COPY --from=builder /app/server/mapa/site ./server/mapa/site
 
 EXPOSE 8080
 

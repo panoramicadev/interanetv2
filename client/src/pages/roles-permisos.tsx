@@ -93,6 +93,7 @@ const MENU_SECTIONS: MenuSection[] = [
     label: "Pedidos, inventario y logística",
     description: "Ítems sueltos del menú para el trabajo diario",
     rows: [
+      { key: "mapa_obras" },
       { key: "tomador_pedidos" },
       { key: "seguimiento_pedidos" },
       { key: "mis_pedidos" },

@@ -24,6 +24,7 @@ import { rutContainsCondition } from "./utils/rut-sql";
 import { invalidateSessionUser } from "./auth";
 import { setupAuth, requireAuth, requireAdminOrSupervisor, requireMailingAccess, requireCommercialAccess, requireSalesViewAccess, requireMarketingAccess, requireMarketingEdit, requirePlantOperationsAccess, requireRoles, requireCMMSFullAccess, requireCMMSMaintenance, requireCMMSPlantStaff } from "./auth";
 // import { setupAuth as setupReplitAuth } from "./replitAuth"; // Disabled - conflicts with email/password auth
+import { registerMapaObrasRoutes } from "./routes-mapa-obras";
 import { bloquearDatosPanoramicaAEmpresasExternas, registerEmpresaExternaRoutes } from "./routes-empresa-externa";
 import multer from "multer";
 import Papa from "papaparse";
@@ -622,6 +623,9 @@ export function registerRoutes(app: Express): Server {
 
   // Sistema de Roles y Permisos (permisos efectivos del usuario + administración)
   registerPermissionRoutes(app);
+
+  // Mapa de Mercado (server/mapa): sus pantallas y sus datos
+  registerMapaObrasRoutes(app);
 
   // Módulo de Recursos Humanos: comisiones de vendedores
   registerCommissionRoutes(app);

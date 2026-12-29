@@ -45,7 +45,7 @@ import {
   supervisorSidebarItems,
   type SidebarItem,
 } from "@/config/sidebar-config";
-import { PERMISSION_BY_HREF } from "@shared/permissions";
+import { PERMISSION_BY_HREF, ROLES_MAPA_OBRAS } from "@shared/permissions";
 
 type Can = (key: string) => boolean;
 
@@ -84,6 +84,7 @@ function permissionKeyForItem(item: SidebarItem): string | null {
 function filterByPermissions(items: SidebarItem[], can: Can, role?: string): SidebarItem[] {
   const visible = (item: SidebarItem) => {
     if (HREFS_SOLO_ADMIN.has(item.href) && role !== "admin") return false;
+    if (item.href === "/mapa-mercado" && !ROLES_MAPA_OBRAS.includes(role || "")) return false;
     const key = permissionKeyForItem(item);
     return !key || can(key);
   };

@@ -771,6 +771,23 @@ export const MODULE_MAP: ModuleDef[] = [
   },
 
   {
+    id: "mapa_obras",
+    label: "Mapa de Mercado",
+    href: "/mapa-mercado",
+    permission: "mapa_obras",
+    group: "Operación diaria",
+    nav: { label: "Mapa de Mercado" },
+    purpose:
+      "Mapa para prospectar: obras en curso (Construcción), ferreterías e industrias del sur, con su etapa, gestión comercial, visitas y conversación.",
+    whoUses: "Administradores, supervisores y vendedores.",
+    gotchas: [
+      "El administrador ve los tres mapas. Supervisores y vendedores ven solo el de su segmento; Pablo Rossi ve Construcción.",
+      "Las regiones de cada vendedor se ajustan dentro del mismo mapa, en Configuración → Usuarios y vendedores.",
+    ],
+    guides: [],
+  },
+
+  {
     id: "market.donde_comprar",
     label: "Dónde Comprar",
     href: "/donde-comprar-admin",

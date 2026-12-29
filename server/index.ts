@@ -320,6 +320,11 @@ export default app;
 async function initializeBackgroundServices() {
   log('🚀 Starting background services initialization...');
 
+  // Mapa de Mercado: prepara sus tablas y lo mantiene al día con el CRM y las ventas.
+  import('./mapa/index.js')
+    .then((m) => m.iniciarTareasMapa())
+    .catch((error: any) => console.error('⚠️ Error al iniciar el Mapa de Mercado:', error.message));
+
   // Obras: completar Facturado y NVV de los productos cargados desde documentos
   // antes de que existieran esas columnas. Solo lee las líneas ya guardadas.
   try {

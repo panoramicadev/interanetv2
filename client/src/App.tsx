@@ -116,6 +116,8 @@ import CotizacionesB2C from "@/pages/cotizaciones-b2c";
 import MailingPage from "@/pages/mailing";
 import CampanasPage from "@/pages/campanas";
 import DondeComprar from "@/pages/donde-comprar";
+import MapaObrasPage from "@/pages/mapa-obras";
+import { ROLES_MAPA_OBRAS } from "@shared/permissions";
 import RetailLocationsAdmin from "@/pages/retail-locations-admin";
 import Registro from "@/pages/registro";
 import NotFound from "@/pages/not-found";
@@ -295,6 +297,7 @@ function Router() {
             <Route path="/rutas-comerciales" component={RutasComerciales} />
             <Route path="/usuarios" component={guarded("config.usuarios", Users)} />
             <Route path="/admin-catalogos" component={AdminCatalogos} />
+            <Route path="/mapa-mercado" component={guarded("mapa_obras", MapaObrasPage, ROLES_MAPA_OBRAS)} />
             <Route path="/donde-comprar-admin" component={guarded("market.donde_comprar", RetailLocationsAdmin)} />
             <Route path="/productos" component={guarded("productos", Products)} />
             <Route path="/productos/:codigo" component={guarded("productos", ProductCatalogDetail)} />

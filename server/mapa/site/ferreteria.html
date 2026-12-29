@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ferreterías · Panorámica</title>
+<script>
+// Dentro de la intranet Panorámica el mapa se sirve bajo /mapa-obras-app; en su dirección propia, desde la raíz.
+const BASE=(location.pathname.match(/^\/mapa-obras-app(?=\/|$)/)||[''])[0], EN_INTRANET=!!BASE;
+// El naranjo de la intranet es #fd6301; el de la marca en la dirección propia del mapa, #fa8003
+const NARANJO=EN_INTRANET?'#fd6301':'#fa8003';
+if(EN_INTRANET)document.documentElement.classList.add('intranet');
+</script>
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Obras Panorámica">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Inter:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="intranet.css?v=6">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+/* Brand Guidelines Pinturas Panorámica: naranjo #fa8003, negro, blanco; texto #1d1d1b, secundario #6b6b6b, bloques #f4f2ef.
+   Títulos condensados en mayúsculas (Barlow Condensed como sustituto de Helvetica Neue Condensed); texto en Poppins. */
+:root{--bg:#f4f2ef;--ink:#000;--text:#1d1d1b;--muted:#6b6b6b;--card:#fff;--line:#e3ddd5;--naranjo:#fa8003;--naranjo2:#ff9a2e;
+--activo:#fa8003;--perdido:#d6342c;--cotizado:#0aac23;--visitado:#fbb315;--nada:#5b6770}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 Poppins,system-ui,sans-serif}
+h1,h2,h3,.num{font-family:"Helvetica Neue Condensed","Barlow Condensed","Arial Narrow",sans-serif;font-weight:800;letter-spacing:.01em}
+h1,h2{text-transform:uppercase}
+button,select,input,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--naranjo);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.hide{display:none!important}
+#app{height:100%;display:grid;grid-template-rows:auto 1fr}
+header{background:#000;color:#fff;border-bottom:4px solid var(--naranjo);padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+header h1{font-size:26px;margin:0;line-height:1}
+.marca{display:flex;align-items:center;gap:10px}.marca img{width:44px;height:44px}
+.marcaN{display:flex;gap:8px;align-items:center;font:800 13px/1 "Helvetica Neue Condensed","Barlow Condensed",sans-serif;letter-spacing:.22em;color:var(--naranjo)}
+.segTag{background:var(--naranjo);color:#000;border-radius:4px;padding:2px 6px;letter-spacing:.08em;font-size:11px}
+.kpis{display:flex;flex-wrap:wrap;gap:6px 22px;margin-left:auto}
+.kpi{display:grid}.kpi .num{font-size:26px;line-height:1}.kpi span:last-child{font-size:12px;color:#bdbdbd}
+.kpi.hot .num{color:var(--naranjo)}
+.tabs{flex-basis:100%;display:flex;gap:6px;overflow-x:auto}
+.tabs button{flex:none;border:1px solid #3a3a3a;background:transparent;color:#fff;border-radius:999px;padding:6px 14px;min-height:40px}
+.tabs button[aria-pressed=true]{background:var(--naranjo);color:#000;border-color:var(--naranjo);font-weight:600}
+.tabs small{opacity:.7;margin-left:4px}
+.views{display:flex;gap:4px;background:#1d1d1b;border-radius:12px;padding:4px}
+.views button{border:0;background:transparent;color:#fff;border-radius:9px;padding:8px 14px;min-height:40px;font-weight:600}
+.views button[aria-pressed=true]{background:var(--naranjo);color:#000}
+.segSw{display:flex;gap:2px;border:1px solid #3a3a3a;border-radius:999px;padding:3px}
+.segSw a{color:#fff;text-decoration:none;border-radius:999px;padding:6px 12px;font-weight:600;font-size:14px}
+.segSw a[aria-current]{background:#fff;color:#000}.segSw a:not([aria-current]):hover{background:#2a2a2a}
+.cfgBtn{border:1px solid var(--naranjo);background:var(--naranjo);color:#000;border-radius:999px;padding:8px 14px;font-weight:700;white-space:nowrap}
+.cfgBtn:hover{background:var(--naranjo2)}
+.gsearch{position:relative;flex:1 1 260px;max-width:480px}
+#gq{width:100%;padding:10px 14px;border-radius:10px;border:0;background:#fff;color:var(--text)}
+#gqRes{position:absolute;top:calc(100% + 6px);left:0;right:0;background:#fff;color:var(--ink);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25);z-index:2000;max-height:60vh;overflow:auto;padding:6px}
+#gqRes .gh{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:8px 10px 4px}
+#gqRes button{display:flex;gap:8px;align-items:center;width:100%;text-align:left;border:0;background:transparent;padding:8px 10px;border-radius:8px}
+#gqRes button:hover,#gqRes button:focus{background:#fff3e8}
+#gqRes small{color:var(--muted);margin-left:auto;white-space:nowrap}
+main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);min-height:0}
+aside{overflow:auto;border-right:1px solid var(--line);padding:14px;display:grid;gap:14px;align-content:start}
+#map{min-height:0}
+@media(max-width:800px){main{grid-template-columns:1fr;grid-template-rows:55vh auto}#map{order:-1}aside{border:0}}
+@media(max-width:600px){header{gap:8px 12px;padding:10px 12px}header h1{font-size:21px}.marca img{width:36px;height:36px}.kpis{margin-left:0;gap:2px 16px}.kpi .num{font-size:20px}.kpi span:last-child{font-size:11px}.views button{padding:6px 10px;min-height:36px;font-size:14px}.cfgBtn{padding:6px 12px}.mapLeg{font-size:11px;line-height:1.35;padding:6px 8px}.tabs button{min-height:36px;padding:4px 12px}}
+.filters{display:grid;gap:10px}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;min-height:36px;display:inline-flex;align-items:center;gap:6px;font-size:14px}
+.chip[aria-pressed=false]{opacity:.45}.chip[aria-pressed=true]{border-color:#000}
+.dot{width:11px;height:11px;border-radius:50%;flex:none;display:inline-block}
+.label{font:800 14px/1.2 "Helvetica Neue Condensed","Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.04em;color:#000;display:flex;align-items:center;gap:6px;margin:0 0 6px}
+.label::before{content:"";width:14px;height:3px;background:var(--naranjo);border-radius:2px;flex:none}
+#q{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.meta{font-size:13px;color:var(--muted)}
+.btn{border:0;border-radius:10px;padding:10px 14px;min-height:44px;background:var(--naranjo);color:#000;font-weight:600}
+.btn.alt{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+#list{display:grid;gap:8px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;text-align:left;display:grid;gap:2px;width:100%}
+.item b{font-size:15px}
+.item .tag{font-size:12px;font-weight:600;color:var(--naranjo)}
+.aviso{background:#fff3e8;border-left:4px solid var(--naranjo);border-radius:10px;padding:8px 10px;font-size:13px}
+.ini{width:22px;height:22px;border-radius:7px;display:inline-grid;place-items:center;color:#fff;font:700 10px Poppins,sans-serif;flex:none}
+.estPill{display:inline-block;color:#fff;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700}
+/* resumen */
+.view{overflow:auto;padding:16px;display:grid;gap:16px;align-content:start;grid-auto-rows:max-content;min-height:0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--naranjo);border-radius:12px;padding:12px 14px}
+.tile .num{font-size:32px;line-height:1.1}.tile span:last-child{display:block;font-size:13px;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;overflow:auto}
+.card h2{font-size:20px;margin:0 0 2px}.card .sub{font-size:13px;color:var(--muted);margin:0 0 12px}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+table.t th{background:#000;color:#fff;font:700 13px "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.04em;text-align:left;padding:7px 9px;border-bottom:3px solid var(--naranjo);white-space:nowrap}
+table.t td{padding:6px 9px;border-bottom:1px solid #eee;vertical-align:middle}
+table.t tr:nth-child(even) td{background:#f8f6f3}
+table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums}
+table.t tr[data-ir]{cursor:pointer}table.t tr[data-ir]:hover td{background:#fff3e8}
+.cob{display:flex;align-items:center;gap:8px}.cob i{display:block;height:8px;border-radius:4px;background:var(--naranjo)}.cob s{display:block;height:8px;border-radius:4px;background:#e8e2da;flex:1;text-decoration:none;position:relative}
+/* mapa */
+.pinCli{width:28px;height:28px;border-radius:50%;background:#fff;border:3px solid #000;display:grid;place-items:center;box-shadow:0 1px 6px rgba(0,0,0,.45)}
+.pinCli img{width:17px;height:17px}
+.mapLeg{background:#fff;border-radius:10px;padding:8px 10px;box-shadow:0 1px 6px rgba(0,0,0,.25);font:13px/1.6 Poppins,system-ui,sans-serif;color:#1d1d1b}
+.mapLeg div{display:flex;align-items:center;gap:8px}
+.mapLeg .lgCli{width:20px;height:20px;border-radius:50%;border:2px solid #000;display:grid;place-items:center;background:#fff}.mapLeg .lgCli img{width:13px;height:13px}
+.lgDot{width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #c9d1d6;margin:0 4px;display:inline-block}
+.leaflet-popup-content{font:14px/1.45 Poppins,system-ui,sans-serif;min-width:240px}
+.pop b{font-size:15px}.pop a{color:var(--ink);font-weight:600}
+.dirBox{background:#f4f2ef;border-left:3px solid var(--naranjo);border-radius:8px;padding:7px 9px;margin:6px 0;font-size:14px}.dirBox b{font-size:13px}
+.venta{background:#fff4ea;border-radius:8px;padding:6px 8px;margin:6px 0;font-size:13px}.venta img{width:14px;height:14px;vertical-align:-2px}
+.venta.perd{background:#fdecea}
+.vend-pop{background:#f4f2ef;border-radius:8px;padding:6px 8px;margin:6px 0;font-size:13px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tagF{display:inline-block;padding:1px 8px;border-radius:999px;border:1px solid #9aa7ae;font-size:12px;color:#1d1d1b}
+.gest{border:1px solid #f1d6c2;border-radius:12px;padding:10px;margin:8px 0;background:linear-gradient(180deg,#fff7f1,#fff)}
+.gestH{display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px;margin-bottom:8px}.gestH img{width:18px;height:18px}.gestH .estPill{margin-left:auto}
+.gRow{display:flex;flex-direction:column;gap:3px;margin-bottom:8px;font-size:13px}
+.gLab{font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:#7a5a44}
+.gGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.gGrid.ro b{font-size:13px}
+.gest select,.gest input,.gest textarea{font:inherit;font-size:13px;border:1px solid #e2c7b3;border-radius:8px;padding:6px 8px;background:#fff;width:100%}
+.gest textarea{min-height:70px;resize:vertical}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.pop .seg button{border:1px solid #e2c7b3;background:#fff;color:var(--text);border-radius:999px;padding:4px 9px;font-size:12px}
+.pop .seg button.on{background:var(--c);border-color:var(--c);color:#fff;font-weight:700}
+.pop .btnPan,.btnPan{background:var(--naranjo)!important;color:#fff;border:0;border-radius:10px;padding:8px 12px;font-weight:700;width:100%}
+.pop .btnPan:hover{background:var(--naranjo2)!important}.btnPan:disabled{opacity:.6}
+.visF{margin-top:8px}.visAct{display:flex;gap:6px;justify-content:flex-end}.visAct .btnPan{width:auto}
+.visAct .btn{min-height:36px;padding:6px 12px}
+.lnk{background:none;border:0;padding:0;color:inherit;text-decoration:underline;font:inherit;font-weight:700}
+.popLinks{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.chat{border-top:1px solid #e5eaee;margin-top:8px;padding-top:6px}.chat h4{margin:0 0 4px;font-size:13px}
+.chatList{max-height:180px;overflow:auto;display:grid;gap:5px;margin-bottom:6px;font-size:13px}
+.msg{background:#f4f2ef;border-radius:8px;padding:5px 8px}.msg.mio{background:#ececec}.msg .q{font-size:11px;color:var(--muted)}
+.msg.vis{background:#fff3e8;border-left:3px solid var(--naranjo)}
+.visTag{background:var(--naranjo);color:#fff;border-radius:6px;padding:0 6px;font-size:11px;font-weight:700}
+.chatIn{display:flex;gap:6px}.chatIn textarea{flex:1;min-height:34px;max-height:90px;font:inherit;font-size:13px;border:1px solid #c9d1d6;border-radius:8px;padding:6px}
+.chatIn .btnPan{width:auto}
+dialog{border:0;border-radius:16px;padding:0;width:min(560px,94vw);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+dialog form{padding:18px;display:grid;gap:10px}
+dialog h2{margin:0;font-size:24px}
+dialog label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
+dialog input,dialog select,dialog textarea{padding:10px;border:1px solid var(--line);border-radius:10px;font-weight:400;color:var(--ink)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+dialog.cfg{width:min(440px,94vw);padding:18px}
+.cfgH{display:flex;gap:12px;align-items:center;margin-bottom:12px}.cfgH img{width:34px;height:34px}.cfgH h2{margin:0}.cfgH p{margin:0}
+.cfgList{display:grid;gap:8px}
+.cfgItem{display:grid;gap:2px;text-align:left;border:1px solid #f1d6c2;background:#fff7f1;border-radius:12px;padding:10px 12px;color:#141414;text-decoration:none}
+.cfgItem:hover{border-color:var(--naranjo);background:#fff0e3}.cfgItem b{font-size:15px}.cfgItem span{font-size:13px;color:#7a5a44}
+.cfgItem.salir{background:#fff;border-color:#e5eaee}
+.vrow{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px}
+#hint{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--naranjo);color:#000;padding:10px 16px;border-radius:999px;z-index:1000;font-weight:700}
+#toast{position:fixed;right:16px;bottom:16px;background:#000;color:#fff;border-left:4px solid var(--naranjo);padding:10px 14px;border-radius:10px;z-index:3001;max-width:min(420px,90vw)}
+</style>
+</head>
+<body>
+<div id="app" class="hide">
+  <header>
+    <div class="marca"><img src="ola.png" alt="Pinturas Panorámica"><div><span class="marcaN">PANORÁMICA <span class="segTag">FERRETERÍA</span></span><h1 id="title">Ferreterías · sur de Chile</h1></div></div>
+    <nav class="views" id="views" aria-label="Vista">
+      <button data-v="mapa" aria-pressed="true">Mapa</button>
+      <button data-v="res" aria-pressed="false">Resumen y cobertura</button>
+    </nav>
+    <nav class="segSw hide" id="segSw" aria-label="Mapa"><a href="./">Construcción</a><a href="ferreteria" data-s="ferreteria">Ferretería</a><a href="industrial" data-s="industrial">Industrial</a></nav>
+    <button type="button" id="cfgBtn" class="cfgBtn" aria-haspopup="dialog" title="Configuración"><span aria-hidden="true">⚙</span> <span id="cfgNombre">Configuración</span></button>
+    <div class="gsearch" role="search">
+      <input id="gq" type="search" placeholder="Buscar ferretería, razón social, comuna o vendedor…" autocomplete="off" aria-label="Buscar en todo">
+      <div id="gqRes" class="hide" role="listbox"></div>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><span class="num" id="kTot">–</span><span>ferreterías</span></div>
+      <div class="kpi"><span class="num" id="kCli">–</span><span>clientes activos</span></div>
+      <div class="kpi hot"><span class="num" id="kCob">–</span><span>cobertura</span></div>
+      <div class="kpi"><span class="num" id="kVen">–</span><span>venta 6 meses</span></div>
+    </div>
+    <nav class="tabs" id="tabs" aria-label="Región"></nav>
+  </header>
+  <main id="vMapa">
+    <aside>
+      <div id="avisoGeo" class="aviso hide"></div>
+      <div class="filters">
+        <input id="q" type="search" placeholder="Filtrar por nombre, dirección, comuna…" aria-label="Filtrar">
+        <div><div class="label">Estado</div><div class="row" id="fEst"></div></div>
+        <div><div class="label">Gestión comercial</div><div class="row" id="fGes"></div></div>
+        <div id="boxMios" class="hide"><div class="label">Mi cartera</div><div class="row"><button class="chip" id="fMios" aria-pressed="false">Solo mis clientes</button></div></div>
+        <div><div class="label">Vendedor</div><div class="row" id="fVen"></div></div>
+        <div><div class="label">Cadena</div><div class="row" id="fCad"></div></div>
+      </div>
+      <div><div class="label" id="count"></div><div id="list"></div><p class="meta" id="listMas"></p></div>
+    </aside>
+    <div id="map"></div>
+  </main>
+  <section id="vRes" class="view hide" aria-label="Resumen y cobertura"></section>
+</div>
+
+<dialog id="locDlg"><form id="locForm" method="dialog">
+  <h2 id="locTitle">Ferretería</h2>
+  <div class="grid2">
+    <label>Nombre del local<input id="l_nombre" required></label>
+    <label class="soloFA">Razón social (ERP)<input id="l_razon_social"></label>
+    <label>Región<select id="l_region_id" required></select></label>
+    <label>Comuna<input id="l_comuna" required list="dlComunas"></label>
+    <label>Dirección<input id="l_direccion"></label>
+    <label>Teléfono<input id="l_telefono" inputmode="tel"></label>
+    <label class="soloFA">Estado<select id="l_estado"><option value="estamos">Cliente activo</option><option value="perdido">Cliente perdido</option><option value="no">No estamos</option></select></label>
+    <label class="soloFA">Gestión<select id="l_gestion"></select></label>
+    <label class="soloFA">Vendedor(es)<input id="l_vendedores" placeholder="Ej: PABLO SOTO"></label>
+    <label class="soloFA soloFe">Cadena<input id="l_cadena" list="dlCadenas" placeholder="ChileMat, MTS, RedMat…"></label>
+    <label class="soloInd">RUT<input id="l_rut" placeholder="76.123.456-7"></label>
+    <label class="soloInd">Área de negocio<input id="l_rubro" placeholder="Ej: casas prefabricadas"></label>
+    <label class="soloInd">Producto principal que compra<input id="l_producto"></label>
+    <label class="soloInd">Frecuencia de compra<input id="l_frecuencia" placeholder="Ej: mensual"></label>
+    <label class="soloInd">Sitio web<input id="l_web" type="url" placeholder="https://"></label>
+  </div>
+  <label>Notas<textarea id="l_notas" rows="3"></textarea></label>
+  <label class="soloFA soloEd"><span><input type="checkbox" id="l_activo"> Local activo (desmarca si cerró o está duplicado: sale del mapa)</span></label>
+  <p class="meta" id="l_pos"></p>
+  <datalist id="dlComunas"></datalist><datalist id="dlCadenas"></datalist>
+  <div class="acts">
+    <button type="button" class="btn alt" id="locPin">Cambiar ubicación en el mapa</button>
+    <button type="button" class="btn alt" id="locCancel">Cancelar</button>
+    <button type="submit" class="btn">Guardar</button>
+  </div>
+</form></dialog>
+<dialog id="cfgDlg" class="cfg"><form method="dialog">
+  <div class="cfgH"><img src="ola.png" alt=""><div><h2>Configuración</h2><p class="meta" id="cfgQuien"></p></div></div>
+  <div class="cfgList">
+    <button type="button" class="cfgItem" id="addBtn"><b>+ Agregar ferretería</b><span>Marca en el mapa un local que no está en el catastro</span></button>
+    <button type="button" class="cfgItem" id="xlsBtn"><b>Descargar planilla Excel</b><span>Las ferreterías que estás viendo, con los filtros aplicados</span></button>
+    <button type="button" class="cfgItem hide" id="cargaBtn"><b>Carga masiva desde Excel</b><span>Agrega o actualiza muchas ferreterías de una vez</span></button>
+    <button type="button" class="cfgItem hide" id="usrBtn"><b>Usuarios de Ferretería</b><span>Regiones que ve cada vendedor</span></button>
+    <a class="cfgItem hide" id="irCons" href="./"><b>Ir al mapa de Construcción</b><span>Obras en curso del sur</span></a>
+  </div>
+  <div class="acts" style="margin-top:10px"><button type="submit" class="btn alt">Cerrar</button></div>
+</form></dialog>
+<dialog id="usrDlg"><form method="dialog">
+  <h2>Usuarios de Ferretería</h2>
+  <p class="meta">Cada vendedor ve las ferreterías de sus regiones, registra visitas y escribe en el chat de cada local; no ve el mapa de Construcción. Solo el administrador modifica los locales. Quién entra y a qué segmento se decide en la intranet; acá se eligen sus regiones. Sin regiones asignadas, ve todas las de su segmento.</p>
+  <div id="usrList" style="display:grid;gap:6px;margin:8px 0"></div>
+  <div class="grid2">
+    <label>Nombre<input id="u_nombre" placeholder="Ej: Pablo Soto"></label>
+    <label>Correo<input id="u_email" type="email" placeholder="correo@pinturaspanoramica.cl"></label>
+    <label>Nombre como vendedor en el ERP<input id="u_vendedor" placeholder="Ej: PABLO SOTO (para “mis clientes”)"></label>
+  </div>
+  <div><div class="label">Regiones que puede ver</div><div id="u_regs" class="row"></div></div>
+  <p class="meta" id="usrMsg"></p>
+  <div class="acts"><button type="button" class="btn alt" id="usrCerrar">Cerrar</button><button type="button" class="btn" id="usrCrear">Crear / actualizar vendedor</button></div>
+</form></dialog>
+<div id="hint" class="hide">Toca el mapa donde está el local</div>
+<div id="toast" class="hide" role="status"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+// Esta página sirve dos mapas separados: /ferreteria y /industrial
+const SEG=/\/industrial\/?$/.test(location.pathname)?'industrial':'ferreteria';
+const T=SEG==='industrial'
+  ?{tag:'INDUSTRIAL',titulo:'Industrial',u:'empresa',U:'Empresa',v:'empresas',V:'Empresas',archivo:'Industrial',hoja:'Industrial',carga:'ind',nuevo:'Nueva empresa'}
+  :{tag:'FERRETERÍA',titulo:'Ferreterías',u:'ferretería',U:'Ferretería',v:'ferreterías',V:'Ferreterías',archivo:'Ferreterias',hoja:'Ferreterias',carga:'fe',nuevo:'Nueva ferretería'};
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sinTilde=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const toast=t=>{$('toast').textContent=t;$('toast').classList.remove('hide');clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').classList.add('hide'),3000)};
+const clp=n=>n==null?'–':'$'+(Math.abs(n)>=1e6?(n/1e6).toLocaleString('es-CL',{maximumFractionDigits:1})+'M':Math.round(n).toLocaleString('es-CL'));
+const REG_N={valparaiso:'Valparaíso',metropolitana:'Región Metropolitana',nuble:'Ñuble',biobio:'Biobío',araucania:'La Araucanía','los-rios':'Los Ríos','los-lagos':'Los Lagos'};
+const EST=[['estamos','Cliente activo',NARANJO],['perdido','Cliente perdido','#d6342c'],['no',SEG==='industrial'?'Prospecto':'No estamos','#5b6770']];
+const EST_N=Object.fromEntries(EST.map(e=>[e[0],e[1]])),EST_C=Object.fromEntries(EST.map(e=>[e[0],e[2]]));
+const GES=['Pendiente','Visitado','Cotizado','Ganado','Descartado'];
+const GES_C={Pendiente:'#5b6770',Visitado:'#d99a00',Cotizado:'#0aac23',Ganado:NARANJO,Descartado:'#8a949a'};
+const INTER=['Visita al local','Llamada','Reunión','Cotización enviada','Pedido tomado','Exhibición / muestra','Otro'];
+// Colores de vendedor: orden fijo por nombre (no por cantidad), para que no cambien con los filtros
+const PAL=['#257de0','#f47230','#00b894','#6a4ce2','#ec4647','#0091b3','#b8860b','#d63384','#2f6f3e','#7a5c3e','#5b6cff','#e0560b','#008080','#9b5bff','#4a4a4a','#c2185b'];
+async function api(ruta,opt={}){
+  if(ruta.startsWith('/api/fe/'))ruta+=(ruta.includes('?')?'&':'?')+'seg='+SEG;
+  const r=await fetch(BASE+ruta,{method:opt.method||'GET',headers:opt.body?{'Content-Type':'application/json'}:{},body:opt.body?JSON.stringify(opt.body):undefined,credentials:'same-origin'});
+  let data=null;try{data=await r.json()}catch{}
+  if(r.status===401){location.replace(BASE+'/');throw new Error('Sesión vencida')}
+  if(!r.ok)throw new Error(data?.error||('Error '+r.status));
+  return data;
+}
+// En el mapa Industrial, los textos que dicen "ferretería(s)" pasan a "empresa(s)"
+const PAL_T=[[/(de|administra|Administra) Ferretería/g,'$1 Industrial'],[/FERRETERÍA/g,'INDUSTRIAL'],[/Ferreterías/g,'Empresas'],[/ferreterías/g,'empresas'],[/Ferretería/g,'Empresa'],[/ferretería/g,'empresa'],[/No estamos/g,'Prospecto']];
+const cambiaT=t=>{for(const [a,b] of PAL_T)t=t.replace(a,b);return t};
+function traducir(n){
+  if(n.nodeType===3){const t=cambiaT(n.nodeValue);if(t!==n.nodeValue)n.nodeValue=t;return}
+  if(n.nodeType!==1||n.tagName==='SCRIPT'||n.tagName==='STYLE'||n.closest?.('#segSw'))return;
+  for(const at of ['placeholder','title','aria-label'])if(n.hasAttribute&&n.hasAttribute(at)){const v=n.getAttribute(at),t=cambiaT(v);if(t!==v)n.setAttribute(at,t)}
+  const w=document.createTreeWalker(n,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT);let x;
+  while((x=w.nextNode())){if((x.nodeType===3?x.parentElement:x)?.closest('#segSw'))continue;if(x.nodeType===3){const t=cambiaT(x.nodeValue);if(t!==x.nodeValue)x.nodeValue=t}else for(const at of ['placeholder','title','aria-label'])if(x.hasAttribute(at)){const v=x.getAttribute(at),t=cambiaT(v);if(t!==v)x.setAttribute(at,t)}}
+}
+let YO=null,regiones=[],locales=[],CHATS=new Map(),region='todas',map,layer,vista='mapa',chatAbierto=null,editing=null,picking=false,pickPos=null,pendientes=0;
+const FA=()=>!!(YO&&YO.admin_ferreteria);
+const F={est:new Set(EST.map(e=>e[0])),ges:new Set(GES),ven:null,cad:null,q:'',mios:false};
+const vendList=l=>String(l.vendedores||'').split(',').map(x=>x.trim()).filter(Boolean);
+// En la intranet, los filtros muestran solo a los vendedores que hoy venden Ferretería (los informa la intranet
+// según sus ventas de 3 meses). VIG=null: sin esa lista se muestran todos. La ficha conserva el nombre original.
+let VIG=null;
+const vigente=v=>{if(!VIG)return true;const ps=sinTilde(v).toUpperCase().split(/\s+/).filter(Boolean);return VIG.some(n=>ps.every(p=>n.includes(p)))};
+const vendAct=l=>vendList(l).filter(vigente);
+const sinVen=()=>VIG?'Sin vendedor actual':'Sin vendedor';
+const titulo=t=>String(t||'').toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase());
+let VCOL={};
+const badge=v=>{const i=v.split(/\s+/).map(w=>w[0]).slice(0,2).join('');return `<span class="ini" style="background:${VCOL[v]||'#555'}" title="${esc(titulo(v))}">${esc(i)}</span>`};
+const nombreDe=l=>l.nombre||titulo(l.razon_social)||T.U+' sin nombre';
+const esMio=l=>!!(YO&&YO.vendedor&&vendList(l).some(v=>sinTilde(v)===sinTilde(YO.vendedor)));
+const cad=l=>l.cadena||'Independiente';
+
+// ---------- arranque ----------
+(async()=>{
+  try{YO=await api('/api/yo')}catch{return}
+  if(YO.segmento!=='todos'&&YO.segmento!==SEG){location.replace(BASE+(YO.segmento==='construccion'?'/':'/'+YO.segmento));return}
+  document.title=T.titulo+' · Panorámica';
+  for(const a of $('segSw').querySelectorAll('[data-s]'))if(a.dataset.s===SEG){a.setAttribute('aria-current','page');a.removeAttribute('href')}
+  for(const x of document.querySelectorAll('#locForm .soloInd'))x.classList.toggle('hide',SEG!=='industrial');
+  if(SEG==='industrial'){traducir(document.body);new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)traducir(n)}).observe(document.body,{childList:true,subtree:true})}
+  $('app').classList.remove('hide');
+  $('cfgNombre').textContent=(YO.nombre||'Configuración').split(' ')[0];
+  if(YO.admin){$('segSw').classList.remove('hide');$('irCons').classList.remove('hide')}
+  if(FA()){$('usrBtn').classList.remove('hide');$('cargaBtn').classList.remove('hide')}
+  if(YO.vendedor&&!YO.admin&&SEG!=='industrial')$('boxMios').classList.remove('hide');
+  if(EN_INTRANET&&SEG==='ferreteria')try{const r=await api('/api/vendedores-ferreteria');if(r.vendedores?.length)VIG=r.vendedores.map(n=>sinTilde(n).toUpperCase().split(/\s+/))}catch{}
+  initMap();await load(true);escuchar();
+  if(!FA())toast('Hola '+(YO.nombre||'').split(' ')[0]+': registra tus visitas desde la ficha de cada ferretería. El Excel está en ⚙');
+})();
+
+async function load(fit){
+  let d;try{d=await api('/api/fe/datos')}catch(err){toast('Error cargando datos: '+err.message);return}
+  regiones=d.regiones;locales=d.locales;pendientes=d.pendientes||0;
+  CHATS=new Map((d.chats||[]).map(r=>[Number(r.local_id),r]));
+  const todosV=[...new Set(locales.flatMap(vendList))].sort(),vs=todosV.filter(vigente);VCOL=Object.fromEntries(todosV.map((v,i)=>[v,PAL[i%PAL.length]]));
+  if(!F.ven)F.ven=new Set([...vs,'Sin vendedor']);else for(const v of vs)if(!F._vk?.has(v))F.ven.add(v);
+  F._vk=new Set(vs);
+  const cs=[...new Set(locales.map(cad))].sort((a,b)=>a==='Independiente'?-1:b==='Independiente'?1:a.localeCompare(b));
+  if(!F.cad)F.cad=new Set(cs);else for(const c of cs)F.cad.add(c);
+  pintarFiltros(vs,cs);renderTabs();render(fit);if(vista==='res')renderRes();
+  $('avisoGeo').classList.toggle('hide',!pendientes);
+  $('avisoGeo').innerHTML=pendientes?`<b>Ubicando ferreterías en el mapa:</b> faltan ${pendientes}. Se van sumando solas en unos minutos.`:'';
+  clearTimeout(load.t);if(pendientes)load.t=setTimeout(()=>load(false),60000);
+}
+let rtT;
+function escuchar(){
+  const es=new EventSource(BASE+'/api/eventos');
+  es.addEventListener('cambio',e=>{let d={};try{d=JSON.parse(e.data)}catch{}
+    if(d.seg&&d.seg!==SEG)return;
+    if(d.tipo==='fe-chat'){const c=CHATS.get(d.local)||{n:0};CHATS.set(d.local,{...c,n:(c.n||0)+1,ultimo:new Date().toISOString()});if(chatAbierto&&chatAbierto.id===d.local)cargarChat(chatAbierto.id);return}
+    if(d.tipo==='fe-locales'){clearTimeout(rtT);rtT=setTimeout(()=>{if(!$('locDlg').open)load(false)},900)}});
+}
+
+// ---------- mapa ----------
+function initMap(){
+  map=L.map('map',{zoomControl:true,preferCanvas:true}).setView([-38.74,-72.6],8);
+  // En la intranet el encabezado es más alto: la ficha se ajusta al alto del mapa y se corre para verse entera
+  if(EN_INTRANET){
+    const verFicha=(p,n=0)=>{const e=p.getElement();if(!e||!map.hasLayer(p))return;
+      if((map._animatingZoom||map._panAnim?._inProgress)&&n<20)return setTimeout(()=>verFicha(p,n+1),150);
+      const f=e.getBoundingClientRect(),m=map.getContainer().getBoundingClientRect();
+      const x=f.left<m.left+12?f.left-m.left-12:f.right>m.right-12?f.right-m.right+12:0,y=f.top<m.top+12?f.top-m.top-12:f.bottom>m.bottom-12?f.bottom-m.bottom+12:0;
+      if(x||y)map.panBy([x,y],{animate:false})};
+    map.on('popupopen',({popup:p})=>{const c=p.getElement()?.querySelector('.leaflet-popup-content');if(c)c.style.maxHeight=Math.max(180,map.getSize().y-90)+'px';
+      map.getContainer().classList.add('conFicha');setTimeout(()=>verFicha(p),450);setTimeout(()=>verFicha(p),1100)});
+    map.on('popupclose',()=>map.getContainer().classList.remove('conFicha'));
+  }
+  const calles=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+  const sat=L.layerGroup([
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imágenes © Esri'}),
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19})]);
+  calles.addTo(map);
+  L.control.layers({'Calles':calles,'Satélite':sat},null,{position:'topright'}).addTo(map);
+  map.on('popupclose',()=>{chatAbierto=null});
+  const leg=L.control({position:'bottomleft'});leg.onAdd=()=>{const d=L.DomUtil.create('div','mapLeg');d.innerHTML=
+    '<div><span class="lgCli"><img src="ola.png" alt=""></span> Cliente activo (compra en 6 meses)</div>'+
+    '<div><span class="lgDot" style="background:#d6342c"></span> Cliente perdido</div>'+
+    '<div><span class="lgDot" style="background:#0aac23"></span> Cotizado</div>'+
+    '<div><span class="lgDot" style="background:#fbb315"></span> Visitado</div>'+
+    '<div><span class="lgDot" style="background:#5b6770"></span> No estamos · sin gestión</div>';return d};leg.addTo(map);
+  layer=L.layerGroup().addTo(map);
+  map.on('click',e=>{if(!picking)return;picking=false;$('hint').classList.add('hide');pickPos=e.latlng;
+    $('l_pos').textContent=`Ubicación: ${pickPos.lat.toFixed(5)}, ${pickPos.lng.toFixed(5)}`;$('locDlg').showModal()});
+}
+// Color del punto: ola = cliente activo; si no, la gestión manda (cotizado verde, visitado amarillo); sin gestión: rojo si es cliente perdido, gris si no estamos
+function nivel(l){
+  if(l.estado==='estamos'||l.gestion==='Ganado')return {ola:true};
+  const borde=l.estado==='perdido'?'#d6342c':'#fff';
+  if(l.gestion==='Cotizado')return {c:'#0aac23',borde,r:8};
+  if(l.gestion==='Visitado')return {c:'#fbb315',borde,r:8};
+  if(l.estado==='perdido')return {c:'#d6342c',borde:'#fff',r:7};
+  return {c:'#5b6770',borde:'#fff',r:5.5};
+}
+function visibles(){
+  const q=sinTilde(F.q);
+  return locales.filter(l=>(region==='todas'||l.region_id===region)&&F.est.has(l.estado)&&F.ges.has(l.gestion||'Pendiente')
+    &&(vendAct(l).length?vendAct(l).some(v=>F.ven.has(v)):F.ven.has('Sin vendedor'))&&F.cad.has(cad(l))
+    &&(!F.mios||esMio(l))
+    &&(!q||sinTilde([l.nombre,l.razon_social,l.direccion,l.comuna,l.vendedores,l.cadena].join(' ')).includes(q)));
+}
+let abrir={id:null,hasta:0};
+const reabrir=id=>{abrir={id,hasta:Date.now()+5000}};
+const ordenLista=(a,b)=>({estamos:0,perdido:1,no:2}[a.estado]-{estamos:0,perdido:1,no:2}[b.estado])||((b.venta_6m||b.venta_hist||0)-(a.venta_6m||a.venta_hist||0))||nombreDe(a).localeCompare(nombreDe(b));
+function render(fit){
+  const v=visibles();
+  const base=locales.filter(l=>region==='todas'||l.region_id===region);
+  const cli=base.filter(l=>l.estado==='estamos');
+  $('kTot').textContent=base.length;$('kCli').textContent=cli.length;
+  $('kCob').textContent=base.length?Math.round(100*cli.length/base.length)+'%':'–';
+  if(SEG==='industrial'){$('kVen').textContent=base.filter(l=>l.estado!=='estamos'&&['Visitado','Cotizado'].includes(l.gestion)).length;$('kVen').nextElementSibling.textContent='prospectos en gestión'}
+  else $('kVen').textContent=clp(cli.reduce((a,l)=>a+Number(l.venta_6m||0),0));
+  $('title').textContent=T.titulo+' · '+(region==='todas'?(SEG==='industrial'?'todas las regiones':'sur de Chile'):(REG_N[region]||''));
+  layer.clearLayers();const pts=[];
+  for(const l of v){if(l.lat==null)continue;
+    const n=nivel(l);
+    const m=n.ola
+      ?L.marker([l.lat,l.lng],{icon:L.divIcon({className:'',html:'<div class="pinCli"><img src="ola.png" alt=""></div>',iconSize:[28,28],iconAnchor:[14,14],popupAnchor:[0,-13]}),zIndexOffset:500,title:nombreDe(l)+' · cliente activo'})
+      :L.circleMarker([l.lat,l.lng],{radius:n.r,color:n.borde,weight:n.borde==='#fff'?1.5:3,fillColor:n.c,fillOpacity:.95});
+    m.bindPopup(()=>popup(l),{maxWidth:330});m.addTo(layer);l._m=m;pts.push([l.lat,l.lng]);
+  }
+  if(abrir.id&&Date.now()<abrir.hasta){const x=locales.find(y=>y.id==abrir.id);if(x?._m)setTimeout(()=>x._m.openPopup(),40)}
+  if(fit){if(pts.length)map.fitBounds(pts,{padding:[30,30],maxZoom:14});else{const r=regiones.find(r=>r.id===region);if(r)map.setView([r.lat,r.lng],r.zoom)}}
+  const sin=v.filter(l=>l.lat==null).length;
+  $('count').textContent=`${v.length} ferreterías${sin?` · ${sin} aún sin ubicar`:''}`;
+  const orden=v.slice().sort(ordenLista),MAX=150;
+  $('list').innerHTML=orden.slice(0,MAX).map(l=>{const n=nivel(l);const c=CHATS.get(Number(l.id));
+    return `<button class="item" data-id="${l.id}"><b>${esc(nombreDe(l))}</b><span class="meta">${n.ola?'<img src="ola.png" alt="" style="width:14px;height:14px;vertical-align:-2px">':`<span class="dot" style="background:${n.c}"></span>`} ${esc(EST_N[l.estado])}${l.gestion&&l.gestion!=='Pendiente'?' · '+esc(l.gestion):''} · ${esc(l.comuna||'')}</span>
+    <span class="meta">${vendList(l).map(badge).join(' ')} ${l.estado==='estamos'?(l.venta_6m==null?esc(l.frecuencia||l.rubro||''):'<b style="color:#1d1d1b">'+clp(l.venta_6m)+'</b> en 6 meses'):l.estado==='perdido'&&l.venta_hist?'compró '+clp(l.venta_hist):''}${l.cadena?' · '+esc(l.cadena):''}${c?' · '+c.n+' registro'+(c.n>1?'s':''):''}</span></button>`}).join('');
+  $('listMas').textContent=orden.length>MAX?`Se muestran las primeras ${MAX} en la lista; el mapa muestra todas. Usa los filtros para acotar.`:'';
+}
+$('list').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(!b)return;irLocal(locales.find(x=>x.id==b.dataset.id))});
+function irLocal(l){if(!l)return;if(vista!=='mapa')irA('mapa');if(l.lat==null){toast('Este local todavía no tiene ubicación'+(FA()?': ábrelo para fijarla':''));if(FA())openForm(l,true);return}
+  setTimeout(()=>{map.setView([l.lat,l.lng],16);l._m?.openPopup()},vista==='mapa'?0:120)}
+
+// ---------- filtros ----------
+function chips(el,items,set,onChange){
+  el.innerHTML=items.map(([k,lab,c])=>`<button class="chip" data-k="${esc(k)}" aria-pressed="${set.has(k)}">${c?`<span class="dot" style="background:${c}"></span>`:''}${lab}</button>`).join('');
+  el.onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;set.has(k)?set.delete(k):set.add(k);b.setAttribute('aria-pressed',set.has(k));(onChange||(()=>{}))();render(false);if(vista==='res')renderRes()};
+}
+function pintarFiltros(vs,cs){
+  chips($('fEst'),EST.map(([k,l,c])=>[k,esc(l),c]),F.est);
+  chips($('fGes'),GES.map(g=>[g,esc(g),GES_C[g]]),F.ges);
+  chips($('fVen'),[...vs.map(v=>[v,badge(v)+' '+esc(titulo(v))]),['Sin vendedor',sinVen()]],F.ven);
+  chips($('fCad'),cs.map(c=>[c,esc(c)]),F.cad);
+  $('fCad').parentElement.classList.toggle('hide',cs.length<2);
+  $('fVen').parentElement.classList.toggle('hide',vs.length<1);
+}
+$('fMios').onclick=()=>{F.mios=!F.mios;$('fMios').setAttribute('aria-pressed',F.mios);render(true)};
+$('q').addEventListener('input',e=>{F.q=e.target.value;render(false)});
+function renderTabs(){
+  const n=id=>locales.filter(l=>id==='todas'||l.region_id===id).length;
+  const tabs=regiones.length>1?[{id:'todas',nombre:SEG==='industrial'?'Todas las regiones':'Todo el sur'},...regiones]:regiones;
+  if(regiones.length===1)region=regiones[0].id;
+  $('tabs').innerHTML=tabs.map(r=>`<button data-r="${esc(r.id)}" aria-pressed="${r.id===region}">${esc(REG_N[r.id]||r.nombre)}<small>${n(r.id)}</small></button>`).join('');
+}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;region=b.dataset.r;renderTabs();render(true);if(vista==='res')renderRes()});
+
+// ---------- ficha del local ----------
+async function cargarChat(id){
+  const c=chatAbierto;if(!c||c.id!==id)return;
+  let rows=[];try{rows=await api('/api/fe/locales/'+id+'/mensajes')}catch{c.el.innerHTML='<span class="meta">No se pudo cargar el chat.</span>';return}
+  const f=d=>new Date(d).toLocaleString('es-CL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  const fd=x=>x?String(x).slice(0,10).split('-').reverse().join('-'):'';
+  c.el.innerHTML=rows.length?rows.map(m=>m.tipo==='visita'
+    ?`<div class="msg vis"><div class="q"><span class="visTag">${esc(m.interaccion||'Visita')}</span> <b>${esc(m.nombre||m.email)}</b> · ${fd(m.fecha)}</div>${m.contacto?`<div class="q">Con: ${esc(m.contacto)}</div>`:''}${esc(m.texto).replace(/\n/g,'<br>')}</div>`
+    :`<div class="msg${YO&&m.email===YO.email?' mio':''}"><div class="q"><b>${esc(m.nombre||m.email)}</b> · ${f(m.creado)}</div>${esc(m.texto).replace(/\n/g,'<br>')}</div>`).join(''):'<span class="meta">Sin registros todavía. Registra la primera visita.</span>';
+  c.el.scrollTop=c.el.scrollHeight;
+}
+function popup(l){
+  const d=document.createElement('div');d.className='pop';
+  const nav=`https://www.google.com/maps/dir/?api=1&destination=${l.lat},${l.lng}`;
+  const gm=`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([nombreDe(l),l.direccion,l.comuna].filter(Boolean).join(', '))}`;
+  const tel=String(l.telefono||'').replace(/[^\d+]/g,'');
+  const vs=vendList(l);
+  const dir=[l.direccion,l.direccion&&sinTilde(l.direccion).includes(sinTilde(l.comuna))?'':l.comuna].filter(Boolean).join(', ');
+  d.innerHTML=`<b>${esc(nombreDe(l))}</b>
+  ${l.nombre&&l.razon_social&&sinTilde(l.razon_social)!==sinTilde(l.nombre)?`<div class="meta">${esc(l.razon_social)}</div>`:''}
+  <div style="margin:5px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="estPill" style="background:${EST_C[l.estado]}">${esc(EST_N[l.estado])}</span>${l.cadena?`<span class="tagF">${esc(l.cadena)}</span>`:''}${/MCT|Placacentro/i.test(l.cadena||'')?'<span class="meta">se atiende por MCT</span>':''}</div>
+  ${l.estado==='estamos'?(l.venta_6m!=null?`<div class="venta"><img src="ola.png" alt=""> <b>Compra ${clp(l.venta_6m)}</b> en los últimos 6 meses</div>`:`<div class="venta"><img src="ola.png" alt=""> <b>Cliente activo</b>${l.frecuencia?' · '+esc(l.frecuencia):''}</div>`):''}
+  ${l.estado==='perdido'?`<div class="venta perd"><b>Cliente perdido:</b> sin compras en 6 meses${l.venta_hist?` · compró ${clp(l.venta_hist)} antes`:''}</div>`:''}
+  ${l.rut||l.rubro||l.producto||l.frecuencia||l.web?`<div class="dirBox" style="border-left-color:#1d1d1b">${l.rubro?`<b>${esc(l.rubro)}</b><br>`:''}${l.rut?`RUT ${esc(l.rut)}<br>`:''}${l.producto?`Compra: ${esc(l.producto)}<br>`:''}${l.frecuencia?`Frecuencia: ${esc(l.frecuencia)}<br>`:''}${l.web?`<a href="${esc(/^https?:/i.test(l.web)?l.web:'https://'+l.web)}" target="_blank" rel="noopener">${esc(l.web.replace(/^https?:\/\/(www\.)?/i,'').replace(/\/$/,''))}</a>`:''}</div>`:''}
+  <div class="vend-pop${SEG==='industrial'&&!vs.length?' hide':''}">${vs.length?vs.map(badge).join('')+' '+esc(vs.map(titulo).join(', ')):'Sin vendedor asignado · <b>oportunidad</b>'}</div>
+  <div class="dirBox"><b>Dirección</b><br>${esc(dir||l.comuna||'Sin dirección')}${l.ubicacion_aproximada?' <span class="meta">(punto aproximado: centro de la comuna)</span>':''}${l.lat!=null?`<br><a href="${nav}" target="_blank" rel="noopener">Cómo llegar</a>`:''}</div>
+  ${l.telefono?`<div style="font-size:13px">Teléfono: <a href="tel:${esc(tel)}">${esc(l.telefono)}</a></div>`:''}
+  ${l.notas?`<div class="meta" style="white-space:pre-wrap;margin-top:4px">${esc(l.notas)}</div>`:''}
+  ${/duplicado/i.test(l.calidad_ubicacion||'')?'<div class="meta">⚠ Posible duplicado de otro local del catastro.</div>':''}
+  <div class="gest">
+    <div class="gestH"><img src="ola.png" alt=""><span>Gestión comercial</span><span class="estPill" style="background:${GES_C[l.gestion||'Pendiente']}">${esc(l.gestion||'Pendiente')}</span></div>
+    ${FA()?`<div class="gRow"><span class="gLab">Gestión</span><div class="seg" data-seg>${GES.map(g=>`<button type="button" data-v="${g}" class="${g===(l.gestion||'Pendiente')?'on':''}" style="--c:${GES_C[g]}">${g}</button>`).join('')}</div></div>
+    <div class="gGrid"><label class="gRow"><span class="gLab">Estado</span><select data-est>${EST.map(([k,n])=>`<option value="${k}"${k===l.estado?' selected':''}>${n}</option>`).join('')}</select></label>
+    <label class="gRow"><span class="gLab">Vendedor(es)</span><input data-ven value="${esc(l.vendedores||'')}" placeholder="Ej: PABLO SOTO"></label></div>`
+    :`<div class="gGrid ro"><div class="gRow"><span class="gLab">Estado</span><b>${esc(EST_N[l.estado])}</b></div><div class="gRow"><span class="gLab">Fuente</span><b>${esc(l.fuente||'–')}</b></div></div>`}
+    <button type="button" class="btnPan" data-vis>+ Registrar visita o interacción</button>
+    <form class="visF hide" data-visf>
+      <div class="gGrid">
+        <label class="gRow"><span class="gLab">Tipo</span><select name="interaccion">${INTER.map(x=>`<option>${x}</option>`).join('')}</select></label>
+        <label class="gRow"><span class="gLab">Fecha</span><input type="date" name="fecha" value="${new Date(Date.now()-3*36e5).toISOString().slice(0,10)}"></label>
+      </div>
+      <label class="gRow"><span class="gLab">¿Con quién hablaste? (nombre y cargo)</span><input name="contacto" maxlength="200" placeholder="Ej: María Soto, dueña del local"></label>
+      <label class="gRow"><span class="gLab">¿Cómo fue la interacción?</span><textarea name="texto" maxlength="3000" required placeholder="Qué marcas venden, qué necesitan, precios, próximos pasos…"></textarea></label>
+      <div class="visAct"><button type="button" class="btn alt" data-viscancel>Cancelar</button><button type="submit" class="btnPan">Guardar visita</button></div>
+    </form>
+  </div>
+  <div class="popLinks"><a href="${gm}" target="_blank" rel="noopener">Ver en Google Maps</a>${FA()?' · <button type="button" class="lnk" data-edit>Editar local</button>':''}</div>`;
+  const patch=async(body,msg)=>{try{const r=await api('/api/fe/locales/'+l.id,{method:'PATCH',body});Object.assign(l,r)}catch(err){toast('No se guardó: '+err.message);return}toast(msg);reabrir(l.id);render(false)};
+  if(FA()){
+    d.querySelector('[data-seg]').onclick=e=>{const b=e.target.closest('button');if(b)patch({gestion:b.dataset.v},'Gestión: '+b.dataset.v)};
+    d.querySelector('[data-est]').onchange=e=>patch({estado:e.target.value},'Estado: '+EST_N[e.target.value]);
+    d.querySelector('[data-ven]').onchange=e=>patch({vendedores:e.target.value.trim().toUpperCase()||null},'Vendedor guardado');
+    d.querySelector('[data-edit]').onclick=()=>openForm(l,false);
+  }
+  const vf=d.querySelector('[data-visf]'),vb=d.querySelector('[data-vis]');
+  vb.onclick=()=>{vf.classList.remove('hide');vb.classList.add('hide');vf.texto.focus()};
+  d.querySelector('[data-viscancel]').onclick=()=>{vf.classList.add('hide');vb.classList.remove('hide')};
+  vf.onsubmit=async e=>{e.preventDefault();const body=Object.fromEntries(new FormData(vf));if(!body.texto.trim())return;
+    const sb=vf.querySelector('[type=submit]');sb.disabled=true;
+    try{await api('/api/fe/locales/'+l.id+'/visitas',{method:'POST',body});toast('Visita registrada');reabrir(l.id)}catch(err){toast('No se guardó: '+err.message)}sb.disabled=false};
+  const ch=document.createElement('div');ch.className='chat';
+  ch.innerHTML=`<h4>Bitácora y chat del local</h4><div class="chatList"><span class="meta">Cargando…</span></div><div class="chatIn"><textarea maxlength="2000" placeholder="Escribe un mensaje al equipo"></textarea><button class="btnPan" type="button">Enviar</button></div>`;
+  d.appendChild(ch);
+  const ta=ch.querySelector('textarea'),bt=ch.querySelector('button');
+  const enviar=async()=>{const t=ta.value.trim();if(!t)return;bt.disabled=true;try{await api('/api/fe/locales/'+l.id+'/mensajes',{method:'POST',body:{texto:t}});ta.value=''}catch(err){toast('No se envió: '+err.message)}bt.disabled=false;cargarChat(l.id)};
+  bt.onclick=enviar;ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();enviar()}});
+  chatAbierto={id:Number(l.id),el:ch.querySelector('.chatList')};setTimeout(()=>cargarChat(Number(l.id)),0);
+  return d;
+}
+
+// ---------- resumen y cobertura ----------
+let ORD_COM='op';
+function filasCob(grupos){
+  return grupos.map(([k,ls])=>{const a=ls.filter(l=>l.estado==='estamos'),p=ls.filter(l=>l.estado==='perdido'),n=ls.filter(l=>l.estado==='no');
+    const vis=ls.reduce((s,l)=>s+(CHATS.get(Number(l.id))?.visitas||0),0);
+    return {k,tot:ls.length,a:a.length,p:p.length,n:n.length,cob:ls.length?a.length/ls.length:0,venta:a.reduce((s,l)=>s+Number(l.venta_6m||0),0),
+      perd:p.reduce((s,l)=>s+Number(l.venta_hist||0),0),vis,gest:ls.filter(l=>l.estado!=='estamos'&&['Visitado','Cotizado','Ganado'].includes(l.gestion)).length}});
+}
+const barraCob=c=>`<span class="cob"><span style="width:46px;text-align:right">${Math.round(100*c)}%</span><s><i style="width:${Math.max(2,100*c)}%"></i></s></span>`;
+function agrupar(ls,f){const m=new Map();for(const l of ls)for(const k of [].concat(f(l)))m.set(k,[...(m.get(k)||[]),l]);return [...m]}
+function renderRes(){
+  const base=visibles();
+  const R=filasCob(agrupar(base,l=>l.region_id)).sort((a,b)=>regiones.findIndex(r=>r.id===a.k)-regiones.findIndex(r=>r.id===b.k));
+  const T=filasCob([['tot',base]])[0]||{tot:0,a:0,p:0,n:0,cob:0,venta:0,perd:0,vis:0,gest:0};
+  const V=filasCob(agrupar(base,l=>vendAct(l).length?vendAct(l):['Sin vendedor'])).sort((a,b)=>b.venta-a.venta);
+  const C=filasCob(agrupar(base,l=>l.region_id+'|'+(l.comuna||'Sin comuna'))).sort(ORD_COM==='op'?(a,b)=>(b.n+b.p)-(a.n+a.p)||a.cob-b.cob:(a,b)=>b.venta-a.venta).slice(0,25);
+  $('vRes').innerHTML=`
+  <div class="tiles">
+    <div class="tile"><span class="num">${T.tot}</span><span>ferreterías con los filtros actuales</span></div>
+    <div class="tile"><span class="num">${T.a}</span><span>clientes activos (compran en 6 meses)</span></div>
+    <div class="tile"><span class="num">${Math.round(100*T.cob)}%</span><span>cobertura: clientes activos / total</span></div>
+    ${SEG==='industrial'?`<div class="tile"><span class="num">${T.gest}</span><span>prospectos visitados o cotizados</span></div>`:`<div class="tile"><span class="num">${clp(T.venta)}</span><span>venta 6 meses de los clientes activos</span></div>`}
+    <div class="tile"><span class="num">${T.p}</span><span>clientes perdidos para recuperar</span></div>
+    <div class="tile"><span class="num">${T.vis}</span><span>visitas registradas en el mapa</span></div>
+  </div>
+  <div class="card"><h2>Cobertura por región</h2><p class="sub">Toca una región para verla en el mapa.</p>
+    <table class="t"><thead><tr><th>Región</th><th class="n">Ferreterías</th><th class="n">Clientes</th><th class="n">Perdidos</th><th class="n">No estamos</th><th>Cobertura</th><th class="n">Venta 6m</th><th class="n">Visitas</th></tr></thead>
+    <tbody>${R.map(r=>`<tr data-ir="${esc(r.k)}"><td><b>${esc(REG_N[r.k]||r.k)}</b></td><td class="n">${r.tot}</td><td class="n">${r.a}</td><td class="n">${r.p}</td><td class="n">${r.n}</td><td>${barraCob(r.cob)}</td><td class="n">${clp(r.venta)}</td><td class="n">${r.vis}</td></tr>`).join('')}</tbody></table></div>
+  <div class="card"><h2>Por vendedor</h2><p class="sub">Un local con dos vendedores cuenta para ambos. "Gestionados" = no clientes o perdidos ya visitados o cotizados.</p>
+    <table class="t"><thead><tr><th>Vendedor</th><th class="n">Clientes</th><th class="n">Venta 6m</th><th class="n">Perdidos</th><th class="n">Venta histórica perdida</th><th class="n">Gestionados</th><th class="n">Visitas</th></tr></thead>
+    <tbody>${V.map(r=>`<tr><td>${r.k==='Sin vendedor'?'<b>'+sinVen()+'</b>':badge(r.k)+' <b>'+esc(titulo(r.k))+'</b>'}</td><td class="n">${r.a}</td><td class="n">${clp(r.venta)}</td><td class="n">${r.p}</td><td class="n">${r.perd?clp(r.perd):'–'}</td><td class="n">${r.gest}</td><td class="n">${r.vis}</td></tr>`).join('')}</tbody></table></div>
+  <div class="card"><h2>Comunas</h2><p class="sub">Las 25 comunas con ${ORD_COM==='op'?'más ferreterías donde no estamos (oportunidad)':'más venta'}. Toca una para verla en el mapa.</p>
+    <div class="row" style="margin-bottom:10px"><button class="chip" data-oc="op" aria-pressed="${ORD_COM==='op'}">Más oportunidad</button><button class="chip" data-oc="ven" aria-pressed="${ORD_COM==='ven'}">Más venta</button></div>
+    <table class="t"><thead><tr><th>Comuna</th><th>Región</th><th class="n">Ferreterías</th><th class="n">Clientes</th><th class="n">Perdidos</th><th class="n">No estamos</th><th>Cobertura</th><th class="n">Venta 6m</th></tr></thead>
+    <tbody>${C.map(r=>{const [rg,co]=r.k.split('|');return `<tr data-com="${esc(r.k)}"><td><b>${esc(co)}</b></td><td>${esc(REG_N[rg]||rg)}</td><td class="n">${r.tot}</td><td class="n">${r.a}</td><td class="n">${r.p}</td><td class="n">${r.n}</td><td>${barraCob(r.cob)}</td><td class="n">${clp(r.venta)}</td></tr>`}).join('')}</tbody></table></div>`;
+}
+$('vRes').addEventListener('click',e=>{
+  const oc=e.target.closest('[data-oc]');if(oc){ORD_COM=oc.dataset.oc;renderRes();return}
+  const r=e.target.closest('[data-ir]');if(r){region=r.dataset.ir;renderTabs();irA('mapa');render(true);return}
+  const c=e.target.closest('[data-com]');if(c){const [rg,co]=c.dataset.com.split('|');const ls=visibles().filter(l=>l.region_id===rg&&l.comuna===co&&l.lat!=null);irA('mapa');if(ls.length)setTimeout(()=>map.fitBounds(ls.map(l=>[l.lat,l.lng]),{padding:[50,50],maxZoom:15}),120)}
+});
+$('views').addEventListener('click',e=>{const b=e.target.closest('button');if(b)irA(b.dataset.v)});
+function irA(v){vista=v;for(const b of $('views').querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.v===v);
+  $('vMapa').classList.toggle('hide',v!=='mapa');$('vRes').classList.toggle('hide',v!=='res');
+  if(v==='mapa')setTimeout(()=>map.invalidateSize(),50);else renderRes()}
+
+// ---------- buscador ----------
+$('gq').addEventListener('input',()=>{
+  const q=sinTilde($('gq').value.trim());const box=$('gqRes');
+  if(q.length<2){box.classList.add('hide');return}
+  const ls=locales.filter(l=>sinTilde([l.nombre,l.razon_social,l.direccion].join(' ')).includes(q)).sort(ordenLista).slice(0,8);
+  const co=[...new Set(locales.map(l=>l.comuna).filter(Boolean))].filter(c=>sinTilde(c).includes(q)).slice(0,5);
+  const ve=Object.keys(VCOL).filter(v=>vigente(v)&&sinTilde(v).includes(q));
+  let h='';
+  if(ls.length)h+='<div class="gh">Ferreterías</div>'+ls.map(l=>`<button data-l="${l.id}"><span class="dot" style="background:${nivel(l).ola?NARANJO:nivel(l).c}"></span>${esc(nombreDe(l))}<small>${esc(l.comuna||'')} · ${esc(EST_N[l.estado])}</small></button>`).join('');
+  if(co.length)h+='<div class="gh">Comunas</div>'+co.map(c=>`<button data-c="${esc(c)}">${esc(c)}<small>${locales.filter(l=>l.comuna===c).length} ferreterías</small></button>`).join('');
+  if(ve.length)h+='<div class="gh">Vendedores</div>'+ve.map(v=>`<button data-v="${esc(v)}">${badge(v)} ${esc(titulo(v))}<small>${locales.filter(l=>vendList(l).includes(v)).length} locales</small></button>`).join('');
+  box.innerHTML=h||'<p class="meta" style="padding:8px 10px">Sin resultados.</p>';box.classList.remove('hide');
+});
+$('gq').addEventListener('keydown',e=>{if(e.key==='Escape'){$('gqRes').classList.add('hide');$('gq').blur()}});
+document.addEventListener('click',e=>{if(!e.target.closest('.gsearch'))$('gqRes').classList.add('hide')});
+$('gqRes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('gqRes').classList.add('hide');
+  if(b.dataset.l)return irLocal(locales.find(l=>l.id==b.dataset.l));
+  const ls=b.dataset.c?locales.filter(l=>l.comuna===b.dataset.c):locales.filter(l=>vendList(l).includes(b.dataset.v));
+  const p=ls.filter(l=>l.lat!=null);irA('mapa');if(p.length)setTimeout(()=>map.fitBounds(p.map(l=>[l.lat,l.lng]),{padding:[50,50],maxZoom:15}),120);
+});
+
+// ---------- agregar / editar local ----------
+const CAMPOS=['nombre','razon_social','region_id','comuna','direccion','telefono','estado','gestion','vendedores','cadena','notas','rut','rubro','producto','frecuencia','web'];
+function openForm(l,pin){
+  editing=l||null;pickPos=l&&l.lat!=null?{lat:l.lat,lng:l.lng}:null;
+  $('l_region_id').innerHTML=regiones.map(r=>`<option value="${esc(r.id)}">${esc(REG_N[r.id]||r.nombre)}</option>`).join('');
+  $('l_gestion').innerHTML=GES.map(g=>`<option>${g}</option>`).join('');
+  $('dlComunas').innerHTML=[...new Set(locales.map(x=>x.comuna).filter(Boolean))].sort().map(c=>`<option value="${esc(c)}">`).join('');
+  $('dlCadenas').innerHTML=[...new Set(locales.map(x=>x.cadena).filter(Boolean))].sort().map(c=>`<option value="${esc(c)}">`).join('');
+  for(const c of CAMPOS)$('l_'+c).value=l?.[c]??'';
+  if(!l){$('l_region_id').value=region!=='todas'&&regiones.some(r=>r.id===region)?region:(regiones[0]?.id||'');$('l_estado').value='no';$('l_gestion').value='Pendiente'}
+  $('l_activo').checked=l?l.activo!==false:true;
+  for(const x of document.querySelectorAll('#locForm .soloFA'))x.classList.toggle('hide',!FA());
+  if(SEG==='industrial')for(const x of document.querySelectorAll('#locForm .soloFe'))x.classList.add('hide');
+  for(const x of document.querySelectorAll('#locForm .soloEd'))x.classList.toggle('hide',!l);
+  $('locTitle').textContent=l?'Editar '+T.u:T.nuevo;
+  $('l_pos').textContent=pickPos?`Ubicación: ${(+pickPos.lat).toFixed(5)}, ${(+pickPos.lng).toFixed(5)}`:'Sin ubicación: usa "Cambiar ubicación en el mapa".';
+  if(pin){picking=true;$('hint').classList.remove('hide');if($('locDlg').open)$('locDlg').close()}else $('locDlg').showModal();
+}
+$('addBtn').onclick=()=>{$('cfgDlg').close();irA('mapa');openForm(null,true);toast('Toca en el mapa dónde está el local')};
+$('locPin').onclick=()=>{$('locDlg').close();picking=true;$('hint').classList.remove('hide')};
+$('locCancel').onclick=()=>$('locDlg').close();
+$('locForm').addEventListener('submit',async e=>{e.preventDefault();
+  const row=Object.fromEntries(CAMPOS.map(c=>[c,$('l_'+c).value.trim()||null]));
+  if(!FA()){for(const c of ['razon_social','estado','gestion','vendedores','cadena'])delete row[c]}
+  if(SEG!=='industrial')for(const c of ['rut','rubro','producto','frecuencia','web'])delete row[c];
+  else{row.vendedores=row.vendedores?row.vendedores.toUpperCase():null;row.estado=row.estado||'no';row.gestion=row.gestion||'Pendiente';if(editing)row.activo=$('l_activo').checked}
+  if(pickPos){row.lat=+pickPos.lat;row.lng=+pickPos.lng;row.ubicacion_aproximada=false}
+  let r;try{r=await api(editing?'/api/fe/locales/'+editing.id:'/api/fe/locales',{method:editing?'PATCH':'POST',body:row})}catch(err){return toast('No se guardó: '+err.message)}
+  $('locDlg').close();toast(editing?'Local guardado':'Ferretería agregada');
+  if(editing){Object.assign(editing,r);if(r.activo===false)locales=locales.filter(x=>x.id!==editing.id)}else locales.push(r);
+  reabrir(r.id);render(false);
+});
+
+// ---------- Excel (diseño Brand Guidelines Panorámica, ver excel-marca.js) ----------
+$('xlsBtn').onclick=async()=>{$('cfgDlg').close();
+  if(!window.ExcelMarca)return toast('No se pudo cargar el generador de Excel');
+  const f=d=>d?new Date(d).toLocaleDateString('es-CL'):'';
+  const vis=visibles().sort(ordenLista);
+  if(!vis.length)return toast('No hay ferreterías con los filtros actuales');
+  const filas=vis.map(l=>{const c=CHATS.get(Number(l.id));return {id:l.id,region:REG_N[l.region_id]||l.region_id,comuna:l.comuna||'',
+    nombre:nombreDe(l),razon:l.razon_social||'',estado:EST_N[l.estado],gestion:l.gestion||'Pendiente',vend:vendList(l).map(titulo).join(', '),
+    v6:l.venta_6m??'',vh:l.venta_hist??'',cadena:l.cadena||'',dir:l.direccion||'',tel:l.telefono||'',
+    vis:c?.visitas||0,ult:c?f(c.ultimo):'',notas:l.notas||'',fuente:l.fuente||'',lat:l.lat??'',lng:l.lng??'',
+    rut:l.rut||'',rubro:l.rubro||'',producto:l.producto||'',frec:l.frecuencia||'',web:l.web||''}});
+  const C=ExcelMarca.color;
+  const colEst=v=>({'Cliente activo':C.naranjo,'Cliente perdido':C.rojo}[v]||null);
+  const colGes=v=>({Ganado:C.naranjo,Cotizado:C.verde,Visitado:C.amarillo,Descartado:C.gris}[v]||null);
+  const columnas=[
+    {h:'ID',k:'id',tipo:'id',w:7},{h:'Región',k:'region',w:14},{h:'Comuna',k:'comuna',w:16},{h:'Nombre',k:'nombre',w:32,negrita:true},
+    {h:'Razón social',k:'razon',w:34},{h:'Estado',k:'estado',w:15,color:colEst},{h:'Gestión',k:'gestion',w:12,color:colGes},
+    {h:'Vendedor(es)',k:'vend',w:24},{h:'Venta 6 meses ($)',k:'v6',tipo:'clp',w:15},{h:'Venta histórica ($)',k:'vh',tipo:'clp',w:15},
+    ...(SEG==='industrial'?[{h:'RUT',k:'rut',w:13},{h:'Área de negocio',k:'rubro',w:28,envolver:true},{h:'Producto principal',k:'producto',w:40,envolver:true},{h:'Frecuencia de compra',k:'frec',w:22},{h:'Sitio web',k:'web',w:26}]:[{h:'Cadena',k:'cadena',w:14}]),
+    {h:'Dirección',k:'dir',w:32},{h:'Teléfono',k:'tel',w:16},{h:'Visitas registradas',k:'vis',tipo:'num',w:10},
+    {h:'Último registro',k:'ult',w:12},{h:'Notas',k:'notas',w:36,envolver:true},{h:'Fuente',k:'fuente',w:22},
+    {h:'Latitud',k:'lat',tipo:'coord',w:11},{h:'Longitud',k:'lng',tipo:'coord',w:11}];
+  const cli=vis.filter(l=>l.estado==='estamos'),perd=vis.filter(l=>l.estado==='perdido');
+  const venta=cli.reduce((a,l)=>a+Number(l.venta_6m||0),0);
+  const quien=YO?.nombre||'equipo',hoy=new Date(),zona=region==='todas'?(SEG==='industrial'?'todas las regiones':'sur de Chile'):(REG_N[region]||region);
+  const porReg=Object.keys(REG_N).map(r=>{const ls=vis.filter(l=>l.region_id===r);const a=ls.filter(l=>l.estado==='estamos');
+    return {r:REG_N[r],n:ls.length,a:a.length,p:ls.filter(l=>l.estado==='perdido').length,no:ls.filter(l=>l.estado==='no').length,
+      cob:ls.length?a.length/ls.length:0,v:a.reduce((s,l)=>s+Number(l.venta_6m||0),0),vis:ls.reduce((s,l)=>s+(CHATS.get(Number(l.id))?.visitas||0),0)}}).filter(x=>x.n);
+  try{
+    await ExcelMarca.descargar({archivo:`${T.archivo} Panoramica ${quien.split(' ')[0]} ${hoy.toISOString().slice(0,10)}.xlsx`,hojas:[
+      {nombre:T.hoja,titulo:T.titulo+' · '+zona,subtitulo:`Planilla de ${quien} · ${hoy.toLocaleDateString('es-CL')} ${hoy.toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})}`,
+       detalle:T.V+' con los filtros aplicados en el mapa. Para actualizar datos en bloque, edita esta planilla y súbela en ⚙ → Carga masiva desde Excel (no cambies los títulos de las columnas).',
+       kpis:[[vis.length.toLocaleString('es-CL'),T.v],[cli.length,'clientes activos'],[vis.length?Math.round(100*cli.length/vis.length)+'%':'–','cobertura'],
+         SEG==='industrial'?[vis.filter(l=>l.estado!=='estamos'&&['Visitado','Cotizado'].includes(l.gestion)).length,'prospectos en gestión']:[clp(venta),'venta 6 meses'],[perd.length,'clientes perdidos']],
+       columnas,filas},
+      {nombre:'Resumen',titulo:'Cobertura por región',subtitulo:T.titulo+' · '+zona,detalle:'Cobertura = clientes activos / '+T.v+' de la región.',kpis:[],
+       columnas:[{h:'Región',k:'r',w:18,negrita:true},{h:T.V,k:'n',tipo:'num',w:12},{h:'Clientes activos',k:'a',tipo:'num',w:12},{h:'Clientes perdidos',k:'p',tipo:'num',w:12},
+         {h:EST[2][1],k:'no',tipo:'num',w:12},{h:'Cobertura',k:'cob',tipo:'pct',w:11},{h:'Venta 6 meses ($)',k:'v',tipo:'clp',w:16},{h:'Visitas registradas',k:'vis',tipo:'num',w:12}],filas:porReg}]});
+  }catch(err){return toast(err.message)}
+  toast(filas.length+' '+T.v+' exportadas a Excel');
+};
+
+// ---------- configuración ----------
+$('cfgBtn').onclick=()=>{$('cfgQuien').textContent=YO?(YO.nombre||YO.email)+(FA()?' · administra Ferretería (ve todas las regiones)':' · '+(YO.regiones||[]).map(r=>REG_N[r]||r).join(', ')):'';$('cfgDlg').showModal()};
+$('cargaBtn').onclick=()=>{$('cfgDlg').close();window.CargaMasiva?.abrir(T.carga)};
+
+// ---------- usuarios (administrador de Ferretería) ----------
+async function listarUsuarios(){
+  let rows=[];try{rows=(await api('/api/usuarios')).filter(u=>u.segmento===SEG)}catch(err){$('usrMsg').textContent=err.message;return}
+  $('usrList').innerHTML=rows.map(u=>{const gest=!u.admin_ferreteria||YO.admin;
+    return `<div class="vrow"><div><b>${esc(u.nombre||'')}</b> <span class="meta">${esc(u.email)}</span><br><span class="meta">${u.admin_ferreteria?'Administra Ferretería · ve todo':(u.regiones||[]).map(r=>REG_N[r]||r).join(', ')}</span></div>
+    ${gest&&u.email!==YO.email?`<span style="display:flex;gap:6px;flex-wrap:wrap">${u.admin_ferreteria?'':`<button type="button" class="btn alt" data-ed="${esc(u.email)}" data-n="${esc(u.nombre||'')}" data-v="${esc(u.vendedor||'')}" data-r="${esc((u.regiones||[]).join(','))}">Editar</button><button type="button" class="btn alt" data-del="${esc(u.email)}">Quitar</button>`}</span>`:''}</div>`}).join('')||'<p class="meta">Aún no hay usuarios de Ferretería.</p>';
+}
+const pintaRegs=sel=>{$('u_regs').innerHTML=Object.entries(REG_N).filter(([k])=>SEG==='industrial'||!['valparaiso','metropolitana'].includes(k)).map(([k,n])=>`<button type="button" class="chip" data-k="${k}" aria-pressed="${sel.includes(k)}">${n}</button>`).join('')};
+$('u_regs').onclick=e=>{const b=e.target.closest('button');if(b)b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true')};
+$('usrBtn').onclick=()=>{$('cfgDlg').close();$('usrMsg').textContent='';for(const i of ['u_nombre','u_email','u_vendedor'])$(i).value='';pintaRegs([]);$('usrDlg').showModal();listarUsuarios()};
+$('usrCerrar').onclick=()=>$('usrDlg').close();
+$('usrCrear').onclick=async()=>{const body={nombre:$('u_nombre').value,email:$('u_email').value,vendedor:$('u_vendedor').value.trim().toUpperCase(),segmento:SEG,regiones:[...$('u_regs').querySelectorAll('[aria-pressed=true]')].map(b=>b.dataset.k)};
+  try{await api('/api/usuarios',{method:'POST',body});$('usrMsg').textContent='Listo: '+body.nombre+' guardado.';listarUsuarios()}catch(err){$('usrMsg').textContent=err.message}};
+$('usrList').onclick=async e=>{
+  const ed=e.target.closest('[data-ed]');
+  if(ed){$('u_nombre').value=ed.dataset.n;$('u_email').value=ed.dataset.ed;$('u_vendedor').value=ed.dataset.v;pintaRegs(ed.dataset.r.split(','));$('usrMsg').textContent='Cambia lo que necesites y toca "Crear / actualizar vendedor".';return}
+  const b=e.target.closest('[data-del]');if(!b)return;if(!confirm('¿Quitar las regiones asignadas a '+b.dataset.del+'? Quien siga con acceso en la intranet verá todas las de su segmento.'))return;
+  try{await api('/api/usuarios/'+encodeURIComponent(b.dataset.del),{method:'DELETE'});listarUsuarios()}catch(err){$('usrMsg').textContent=err.message}};
+}
+</script>
+<script src="carga.js"></script>
+<script src="excel-marca.js"></script>
+</body>
+</html>
