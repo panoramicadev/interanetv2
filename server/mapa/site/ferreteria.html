@@ -19,13 +19,13 @@ if(EN_INTRANET)document.documentElement.classList.add('intranet');
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Inter:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="intranet.css?v=6">
+<link rel="stylesheet" href="intranet.css?v=7">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 /* Brand Guidelines Pinturas Panorámica: naranjo #fa8003, negro, blanco; texto #1d1d1b, secundario #6b6b6b, bloques #f4f2ef.
    Títulos condensados en mayúsculas (Barlow Condensed como sustituto de Helvetica Neue Condensed); texto en Poppins. */
 :root{--bg:#f4f2ef;--ink:#000;--text:#1d1d1b;--muted:#6b6b6b;--card:#fff;--line:#e3ddd5;--naranjo:#fa8003;--naranjo2:#ff9a2e;
---activo:#fa8003;--perdido:#d6342c;--cotizado:#0aac23;--visitado:#fbb315;--nada:#5b6770}
+--activo:#fa8003;--perdido:#2563eb;--cotizado:#0aac23;--visitado:#fbb315;--nada:#5b6770}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 Poppins,system-ui,sans-serif}
@@ -112,7 +112,7 @@ table.t tr[data-ir]{cursor:pointer}table.t tr[data-ir]:hover td{background:#fff3
 .pop b{font-size:15px}.pop a{color:var(--ink);font-weight:600}
 .dirBox{background:#f4f2ef;border-left:3px solid var(--naranjo);border-radius:8px;padding:7px 9px;margin:6px 0;font-size:14px}.dirBox b{font-size:13px}
 .venta{background:#fff4ea;border-radius:8px;padding:6px 8px;margin:6px 0;font-size:13px}.venta img{width:14px;height:14px;vertical-align:-2px}
-.venta.perd{background:#fdecea}
+.venta.perd{background:#eff6ff}
 .vend-pop{background:#f4f2ef;border-radius:8px;padding:6px 8px;margin:6px 0;font-size:13px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .tagF{display:inline-block;padding:1px 8px;border-radius:999px;border:1px solid #9aa7ae;font-size:12px;color:#1d1d1b}
 .gest{border:1px solid #f1d6c2;border-radius:12px;padding:10px;margin:8px 0;background:linear-gradient(180deg,#fff7f1,#fff)}
@@ -267,7 +267,7 @@ const sinTilde=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').
 const toast=t=>{$('toast').textContent=t;$('toast').classList.remove('hide');clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').classList.add('hide'),3000)};
 const clp=n=>n==null?'–':'$'+(Math.abs(n)>=1e6?(n/1e6).toLocaleString('es-CL',{maximumFractionDigits:1})+'M':Math.round(n).toLocaleString('es-CL'));
 const REG_N={valparaiso:'Valparaíso',metropolitana:'Región Metropolitana',nuble:'Ñuble',biobio:'Biobío',araucania:'La Araucanía','los-rios':'Los Ríos','los-lagos':'Los Lagos'};
-const EST=[['estamos','Cliente activo',NARANJO],['perdido','Cliente perdido','#d6342c'],['no',SEG==='industrial'?'Prospecto':'No estamos','#5b6770']];
+const EST=[['estamos','Cliente activo',NARANJO],['perdido','Cliente perdido','#2563eb'],['no',SEG==='industrial'?'Prospecto':'No estamos','#5b6770']];
 const EST_N=Object.fromEntries(EST.map(e=>[e[0],e[1]])),EST_C=Object.fromEntries(EST.map(e=>[e[0],e[2]]));
 const GES=['Pendiente','Visitado','Cotizado','Ganado','Descartado'];
 const GES_C={Pendiente:'#5b6770',Visitado:'#d99a00',Cotizado:'#0aac23',Ganado:NARANJO,Descartado:'#8a949a'};
@@ -364,7 +364,7 @@ function initMap(){
       map.getContainer().classList.add('conFicha');setTimeout(()=>verFicha(p),450);setTimeout(()=>verFicha(p),1100)});
     map.on('popupclose',()=>map.getContainer().classList.remove('conFicha'));
   }
-  const calles=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+  const calles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
   const sat=L.layerGroup([
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imágenes © Esri'}),
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19})]);
@@ -373,7 +373,7 @@ function initMap(){
   map.on('popupclose',()=>{chatAbierto=null});
   const leg=L.control({position:'bottomleft'});leg.onAdd=()=>{const d=L.DomUtil.create('div','mapLeg');d.innerHTML=
     '<div><span class="lgCli"><img src="ola.png" alt=""></span> Cliente activo (compra en 6 meses)</div>'+
-    '<div><span class="lgDot" style="background:#d6342c"></span> Cliente perdido</div>'+
+    '<div><span class="lgDot" style="background:#2563eb"></span> Cliente perdido</div>'+
     '<div><span class="lgDot" style="background:#0aac23"></span> Cotizado</div>'+
     '<div><span class="lgDot" style="background:#fbb315"></span> Visitado</div>'+
     '<div><span class="lgDot" style="background:#5b6770"></span> No estamos · sin gestión</div>';return d};leg.addTo(map);
@@ -381,13 +381,13 @@ function initMap(){
   map.on('click',e=>{if(!picking)return;picking=false;$('hint').classList.add('hide');pickPos=e.latlng;
     $('l_pos').textContent=`Ubicación: ${pickPos.lat.toFixed(5)}, ${pickPos.lng.toFixed(5)}`;$('locDlg').showModal()});
 }
-// Color del punto: ola = cliente activo; si no, la gestión manda (cotizado verde, visitado amarillo); sin gestión: rojo si es cliente perdido, gris si no estamos
+// Color del punto: ola = cliente activo; si no, la gestión manda (cotizado verde, visitado amarillo); sin gestión: azul si es cliente perdido, gris si no estamos
 function nivel(l){
   if(l.estado==='estamos'||l.gestion==='Ganado')return {ola:true};
-  const borde=l.estado==='perdido'?'#d6342c':'#fff';
+  const borde=l.estado==='perdido'?'#2563eb':'#fff';
   if(l.gestion==='Cotizado')return {c:'#0aac23',borde,r:8};
   if(l.gestion==='Visitado')return {c:'#fbb315',borde,r:8};
-  if(l.estado==='perdido')return {c:'#d6342c',borde:'#fff',r:7};
+  if(l.estado==='perdido')return {c:'#2563eb',borde:'#fff',r:7};
   return {c:'#5b6770',borde:'#fff',r:5.5};
 }
 function visibles(){
@@ -636,7 +636,7 @@ $('xlsBtn').onclick=async()=>{$('cfgDlg').close();
     vis:c?.visitas||0,ult:c?f(c.ultimo):'',notas:l.notas||'',fuente:l.fuente||'',lat:l.lat??'',lng:l.lng??'',
     rut:l.rut||'',rubro:l.rubro||'',producto:l.producto||'',frec:l.frecuencia||'',web:l.web||''}});
   const C=ExcelMarca.color;
-  const colEst=v=>({'Cliente activo':C.naranjo,'Cliente perdido':C.rojo}[v]||null);
+  const colEst=v=>({'Cliente activo':C.naranjo,'Cliente perdido':C.azul}[v]||null);
   const colGes=v=>({Ganado:C.naranjo,Cotizado:C.verde,Visitado:C.amarillo,Descartado:C.gris}[v]||null);
   const columnas=[
     {h:'ID',k:'id',tipo:'id',w:7},{h:'Región',k:'region',w:14},{h:'Comuna',k:'comuna',w:16},{h:'Nombre',k:'nombre',w:32,negrita:true},
@@ -691,6 +691,6 @@ $('usrList').onclick=async e=>{
 }
 </script>
 <script src="carga.js"></script>
-<script src="excel-marca.js"></script>
+<script src="excel-marca.js?v=2"></script>
 </body>
 </html>

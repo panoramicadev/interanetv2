@@ -112,6 +112,6 @@
       setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 2000);
     },
     // Colores de estado según la guía (texto en negrita del color de la marca)
-    color: { naranjo: NAR, rojo: "FFD6342C", verde: "FF0A8A1C", amarillo: "FFB37800", gris: GRIS },
+    color: { naranjo: NAR, rojo: "FFD6342C", azul: "FF2563EB", verde: "FF0A8A1C", amarillo: "FFB37800", gris: GRIS },
   };
 })();

@@ -104,7 +104,7 @@ html.intranet :is(.dirBox,.msg){background:#f8fafc}
 html.intranet .dirBox{border-left-width:1px;border:1px solid var(--line);border-radius:12px}
 html.intranet .msg.mio{background:#f1f5f9}
 html.intranet :is(.msg.vis,.venta,.vend-pop,.aviso){background:#fff7ed;border-radius:12px}
-html.intranet .venta.perd{background:#fef2f2}
+html.intranet .venta.perd{background:#eff6ff}
 html.intranet #tip{background:#0a0a0a;border-radius:12px}
 html.intranet #hint{background:#fd6301;color:#fff;font-weight:600}
 html.intranet #toast{background:#0a0a0a;border-left:0;border-radius:16px;font-size:14px}
