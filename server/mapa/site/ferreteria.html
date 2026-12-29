@@ -19,7 +19,9 @@ if(EN_INTRANET)document.documentElement.classList.add('intranet');
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Inter:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="intranet.css?v=7">
+<link rel="stylesheet" href="intranet.css?v=10">
+<script src="region.js?v=1"></script>
+<script src="filtros.js?v=1"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 /* Brand Guidelines Pinturas Panorámica: naranjo #fa8003, negro, blanco; texto #1d1d1b, secundario #6b6b6b, bloques #f4f2ef.
@@ -45,10 +47,6 @@ header h1{font-size:26px;margin:0;line-height:1}
 .kpis{display:flex;flex-wrap:wrap;gap:6px 22px;margin-left:auto}
 .kpi{display:grid}.kpi .num{font-size:26px;line-height:1}.kpi span:last-child{font-size:12px;color:#bdbdbd}
 .kpi.hot .num{color:var(--naranjo)}
-.tabs{flex-basis:100%;display:flex;gap:6px;overflow-x:auto}
-.tabs button{flex:none;border:1px solid #3a3a3a;background:transparent;color:#fff;border-radius:999px;padding:6px 14px;min-height:40px}
-.tabs button[aria-pressed=true]{background:var(--naranjo);color:#000;border-color:var(--naranjo);font-weight:600}
-.tabs small{opacity:.7;margin-left:4px}
 .views{display:flex;gap:4px;background:#1d1d1b;border-radius:12px;padding:4px}
 .views button{border:0;background:transparent;color:#fff;border-radius:9px;padding:8px 14px;min-height:40px;font-weight:600}
 .views button[aria-pressed=true]{background:var(--naranjo);color:#000}
@@ -68,7 +66,7 @@ main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);min-height
 aside{overflow:auto;border-right:1px solid var(--line);padding:14px;display:grid;gap:14px;align-content:start}
 #map{min-height:0}
 @media(max-width:800px){main{grid-template-columns:1fr;grid-template-rows:55vh auto}#map{order:-1}aside{border:0}}
-@media(max-width:600px){header{gap:8px 12px;padding:10px 12px}header h1{font-size:21px}.marca img{width:36px;height:36px}.kpis{margin-left:0;gap:2px 16px}.kpi .num{font-size:20px}.kpi span:last-child{font-size:11px}.views button{padding:6px 10px;min-height:36px;font-size:14px}.cfgBtn{padding:6px 12px}.mapLeg{font-size:11px;line-height:1.35;padding:6px 8px}.tabs button{min-height:36px;padding:4px 12px}}
+@media(max-width:600px){header{gap:8px 12px;padding:10px 12px}header h1{font-size:21px}.marca img{width:36px;height:36px}.kpis{margin-left:0;gap:2px 16px}.kpi .num{font-size:20px}.kpi span:last-child{font-size:11px}.views button{padding:6px 10px;min-height:36px;font-size:14px}.cfgBtn{padding:6px 12px}.mapLeg{font-size:11px;line-height:1.35;padding:6px 8px}}
 .filters{display:grid;gap:10px}
 .row{display:flex;flex-wrap:wrap;gap:6px}
 .chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;min-height:36px;display:inline-flex;align-items:center;gap:6px;font-size:14px}
@@ -177,7 +175,7 @@ dialog.cfg{width:min(440px,94vw);padding:18px}
       <div class="kpi hot"><span class="num" id="kCob">–</span><span>cobertura</span></div>
       <div class="kpi"><span class="num" id="kVen">–</span><span>venta 6 meses</span></div>
     </div>
-    <nav class="tabs" id="tabs" aria-label="Región"></nav>
+    <div class="regSel" id="tabs"></div>
   </header>
   <main id="vMapa">
     <aside>
@@ -294,7 +292,7 @@ function traducir(n){
 }
 let YO=null,regiones=[],locales=[],CHATS=new Map(),region='todas',map,layer,vista='mapa',chatAbierto=null,editing=null,picking=false,pickPos=null,pendientes=0;
 const FA=()=>!!(YO&&YO.admin_ferreteria);
-const F={est:new Set(EST.map(e=>e[0])),ges:new Set(GES),ven:null,cad:null,q:'',mios:false};
+const F={est:new Eleccion(),ges:new Eleccion(),ven:new Eleccion(),cad:new Eleccion(),q:'',mios:false};
 const vendList=l=>String(l.vendedores||'').split(',').map(x=>x.trim()).filter(Boolean);
 // En la intranet, los filtros muestran solo a los vendedores que hoy venden Ferretería (los informa la intranet
 // según sus ventas de 3 meses). VIG=null: sin esa lista se muestran todos. La ficha conserva el nombre original.
@@ -332,10 +330,9 @@ async function load(fit){
   regiones=d.regiones;locales=d.locales;pendientes=d.pendientes||0;
   CHATS=new Map((d.chats||[]).map(r=>[Number(r.local_id),r]));
   const todosV=[...new Set(locales.flatMap(vendList))].sort(),vs=todosV.filter(vigente);VCOL=Object.fromEntries(todosV.map((v,i)=>[v,PAL[i%PAL.length]]));
-  if(!F.ven)F.ven=new Set([...vs,'Sin vendedor']);else for(const v of vs)if(!F._vk?.has(v))F.ven.add(v);
-  F._vk=new Set(vs);
+  F.ven.conservar([...vs,'Sin vendedor']);
   const cs=[...new Set(locales.map(cad))].sort((a,b)=>a==='Independiente'?-1:b==='Independiente'?1:a.localeCompare(b));
-  if(!F.cad)F.cad=new Set(cs);else for(const c of cs)F.cad.add(c);
+  F.cad.conservar(cs);
   pintarFiltros(vs,cs);renderTabs();render(fit);if(vista==='res')renderRes();
   $('avisoGeo').classList.toggle('hide',!pendientes);
   $('avisoGeo').innerHTML=pendientes?`<b>Ubicando ferreterías en el mapa:</b> faltan ${pendientes}. Se van sumando solas en unos minutos.`:'';
@@ -420,7 +417,7 @@ function render(fit){
   if(abrir.id&&Date.now()<abrir.hasta){const x=locales.find(y=>y.id==abrir.id);if(x?._m)setTimeout(()=>x._m.openPopup(),40)}
   if(fit){if(pts.length)map.fitBounds(pts,{padding:[30,30],maxZoom:14});else{const r=regiones.find(r=>r.id===region);if(r)map.setView([r.lat,r.lng],r.zoom)}}
   const sin=v.filter(l=>l.lat==null).length;
-  $('count').textContent=`${v.length} ferreterías${sin?` · ${sin} aún sin ubicar`:''}`;
+  $('count').textContent=`${v.length} ${T.v}${sin?` · ${sin} aún sin ubicar`:''}`;
   const orden=v.slice().sort(ordenLista),MAX=150;
   $('list').innerHTML=orden.slice(0,MAX).map(l=>{const n=nivel(l);const c=CHATS.get(Number(l.id));
     return `<button class="item" data-id="${l.id}"><b>${esc(nombreDe(l))}</b><span class="meta">${n.ola?'<img src="ola.png" alt="" style="width:14px;height:14px;vertical-align:-2px">':`<span class="dot" style="background:${n.c}"></span>`} ${esc(EST_N[l.estado])}${l.gestion&&l.gestion!=='Pendiente'?' · '+esc(l.gestion):''} · ${esc(l.comuna||'')}</span>
@@ -433,8 +430,8 @@ function irLocal(l){if(!l)return;if(vista!=='mapa')irA('mapa');if(l.lat==null){t
 
 // ---------- filtros ----------
 function chips(el,items,set,onChange){
-  el.innerHTML=items.map(([k,lab,c])=>`<button class="chip" data-k="${esc(k)}" aria-pressed="${set.has(k)}">${c?`<span class="dot" style="background:${c}"></span>`:''}${lab}</button>`).join('');
-  el.onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;set.has(k)?set.delete(k):set.add(k);b.setAttribute('aria-pressed',set.has(k));(onChange||(()=>{}))();render(false);if(vista==='res')renderRes()};
+  el.innerHTML=items.map(([k,lab,c])=>`<button class="chip" data-k="${esc(k)}" aria-pressed="${set.elegida(k)}">${c?`<span class="dot" style="background:${c}"></span>`:''}${lab}</button>`).join('');
+  el.onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;set.alternar(k);b.setAttribute('aria-pressed',set.elegida(k));(onChange||(()=>{}))();render(false);if(vista==='res')renderRes()};
 }
 function pintarFiltros(vs,cs){
   chips($('fEst'),EST.map(([k,l,c])=>[k,esc(l),c]),F.est);
@@ -450,9 +447,9 @@ function renderTabs(){
   const n=id=>locales.filter(l=>id==='todas'||l.region_id===id).length;
   const tabs=regiones.length>1?[{id:'todas',nombre:SEG==='industrial'?'Todas las regiones':'Todo el sur'},...regiones]:regiones;
   if(regiones.length===1)region=regiones[0].id;
-  $('tabs').innerHTML=tabs.map(r=>`<button data-r="${esc(r.id)}" aria-pressed="${r.id===region}">${esc(REG_N[r.id]||r.nombre)}<small>${n(r.id)}</small></button>`).join('');
+  pintarRegion(tabs.map(r=>({id:r.id,nombre:REG_N[r.id]||r.nombre,detalle:String(n(r.id))})),region);
 }
-$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;region=b.dataset.r;renderTabs();render(true);if(vista==='res')renderRes()});
+const pintarRegion=SelectorRegion($('tabs'),r=>{region=r;renderTabs();render(true);if(vista==='res')renderRes()});
 
 // ---------- ficha del local ----------
 async function cargarChat(id){

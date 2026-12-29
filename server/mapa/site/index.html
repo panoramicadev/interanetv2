@@ -19,7 +19,9 @@ if(EN_INTRANET)document.documentElement.classList.add('intranet');
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Inter:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="intranet.css?v=7">
+<link rel="stylesheet" href="intranet.css?v=10">
+<script src="region.js?v=1"></script>
+<script src="filtros.js?v=1"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 /* Brand Guidelines Pinturas Panorámica: naranjo #fa8003, negro, blanco; texto #1d1d1b, secundario #6b6b6b, bloques #f4f2ef.
@@ -54,10 +56,6 @@ header h1{font-size:26px;margin:0;line-height:1}
 .kpi .num{font-size:26px;line-height:1}
 .kpi span:last-child{font-size:12px;color:#bdbdbd}
 .kpi.hot .num{color:var(--hot)}
-.tabs{grid-column:1/-1;display:flex;gap:6px;overflow-x:auto;width:100%}
-.tabs button{flex:none;border:1px solid #3a3a3a;background:transparent;color:#fff;border-radius:999px;padding:6px 14px;min-height:40px}
-.tabs button[aria-pressed=true]{background:var(--naranjo);color:#000;border-color:var(--naranjo);font-weight:600}
-.tabs small{opacity:.7;margin-left:4px}
 main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);min-height:0}
 aside{overflow:auto;border-right:1px solid var(--line);padding:14px;display:grid;gap:14px;align-content:start}
 #map{min-height:0}
@@ -160,7 +158,7 @@ table.t tr[data-ir],table.t tr[data-com],table.t tr[data-g]{cursor:pointer}table
       <div class="kpi"><span class="num" id="kCasas">–</span><span>casas</span></div>
       <div class="kpi hot"><span class="num" id="kPres">–</span><span>con Panorámica presente</span></div>
     </div>
-    <nav class="tabs" id="tabs" aria-label="Región"></nav>
+    <div class="regSel" id="tabs"></div>
   </header>
   <main id="vMapa">
     <style>
@@ -382,7 +380,9 @@ const ESTC=Object.fromEntries(EST_CRM);const ESTN={prospecto:'Prospecto',seguimi
 const norm=s=>String(s||'').toUpperCase().replace(/\s+/g,' ').trim();
 let cartera=[],capa2;
 const CAPAS=['Leads del panel','Clientes comprando'];
-const FC={capa:new Set(),vend:new Set(Object.keys(VEND)),est:new Set(EST_CRM.map(e=>e[0]))};
+// Las capas parten apagadas: a diferencia de los filtros, sin ninguna elegida no se muestra ninguna
+const CAPA=new Set();
+const FC={capa:{has:k=>CAPA.has(k),elegida:k=>CAPA.has(k),alternar:k=>{if(!CAPA.delete(k))CAPA.add(k)}},vend:new Eleccion(),est:new Eleccion()};
 async function api(ruta,opt={}){
   const r=await fetch(BASE+ruta,{method:opt.method||'GET',headers:opt.body?{'Content-Type':'application/json'}:{},body:opt.body?JSON.stringify(opt.body):undefined,credentials:'same-origin'});
   let data=null;try{data=await r.json()}catch{}
@@ -392,7 +392,7 @@ async function api(ruta,opt={}){
 }
 let YO=null,CHATS=new Map(),chatAbierto=null;
 let regiones=[],obras=[],activos=[],region='todas',map,layer,editing=null,picking=false,pickPos=null;
-const F={etapa:new Set(ETAPAS.map(e=>e[0])),tipo:new Set(TIPOS),cli:new Set(['Sí','No']),fin:new Set(['Privado','Público','Sin definir']),q:''};
+const F={etapa:new Eleccion(),tipo:new Eleccion(),cli:new Eleccion(),fin:new Eleccion(),q:''};
 
 // ---------- configuración ----------
 $('cfgBtn').addEventListener('click',()=>{$('cfgQuien').textContent=YO?(YO.nombre||YO.email)+(YO.admin?' · administrador (ve todas las regiones)':' · '+(YO.regiones||[]).map(r=>({araucania:'La Araucanía',biobio:'Biobío',nuble:'Ñuble','los-rios':'Los Ríos','los-lagos':'Los Lagos'})[r]||r).join(', ')):'';$('cfgDlg').showModal()});
@@ -455,13 +455,13 @@ function visible(){
 function renderTabs(){
   const n=id=>obras.filter(o=>id==='todas'||o.region_id===id).length;
   const nc=id=>cartera.filter(c=>c.lat!=null&&(id==='todas'||c.region_id===id)).length;
-  $('tabs').innerHTML=[{id:'todas',nombre:'Todo el sur'},...regiones].map(r=>`<button data-r="${esc(r.id)}" aria-pressed="${r.id===region}">${esc(r.nombre)}<small>${n(r.id)}${nc(r.id)?' · '+nc(r.id)+' cartera':''}</small></button>`).join('');
+  pintarRegion([{id:'todas',nombre:'Todo el sur'},...regiones].map(r=>({id:r.id,nombre:r.nombre,detalle:n(r.id)+(nc(r.id)?' · '+nc(r.id)+' cartera':'')})),region);
 }
-$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;region=b.dataset.r;renderTabs();render(true);renderVistas()});
+const pintarRegion=SelectorRegion($('tabs'),r=>{region=r;renderTabs();render(true);renderVistas()});
 
 function chips(el,items,set,dot,lab){
-  el.innerHTML=items.map(([k,c])=>`<button class="chip" data-k="${esc(k)}" aria-pressed="${set.has(k)}">${dot?`<span class="dot" style="background:${HEX[c]||c}"></span>`:''}${esc(lab?lab(k):k)}</button>`).join('');
-  el.onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;set.has(k)?set.delete(k):set.add(k);b.setAttribute('aria-pressed',set.has(k));render(false);if(typeof renderVistas==='function')renderVistas()};
+  el.innerHTML=items.map(([k,c])=>`<button class="chip" data-k="${esc(k)}" aria-pressed="${set.elegida(k)}">${dot?`<span class="dot" style="background:${HEX[c]||c}"></span>`:''}${esc(lab?lab(k):k)}</button>`).join('');
+  el.onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;set.alternar(k);b.setAttribute('aria-pressed',set.elegida(k));render(false);if(typeof renderVistas==='function')renderVistas()};
 }
 chips($('fEtapa'),ETAPAS,F.etapa,true,ETQ);
 for(const b of $('fEtapa').querySelectorAll('button'))b.title=AYUDA_ETAPA[b.dataset.k]||'';
@@ -585,9 +585,9 @@ function compra(nombre){const n=norm(nombre);if(!n)return null;
   const a=activos.find(a=>norm(a.nombre)===n);return a?{venta:a.venta_90d,tx:a.transacciones,vend:a.vendedor?[a.vendedor]:[]}:null}
 function initCartera(){
   chips($('fCapa'),CAPAS.map(x=>[x]),FC.capa);
-  $('fVend').innerHTML=Object.entries(VEND).map(([k,[i,c]])=>`<button class="chip" data-k="${esc(k)}" aria-pressed="true"><span class="ini" style="background:${c};width:20px;height:20px;font-size:9px">${i}</span>${esc(k.split(' ')[0])}</button>`).join('');
-  $('fVend').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;FC.vend.has(k)?FC.vend.delete(k):FC.vend.add(k);b.setAttribute('aria-pressed',FC.vend.has(k));render(false)};
-  chips($('fEstCrm'),EST_CRM.map(([k,c])=>[ESTN[k],c]),{has:k=>FC.est.has(Object.keys(ESTN).find(x=>ESTN[x]===k)),delete:k=>FC.est.delete(Object.keys(ESTN).find(x=>ESTN[x]===k)),add:k=>FC.est.add(Object.keys(ESTN).find(x=>ESTN[x]===k))},true);
+  $('fVend').innerHTML=Object.entries(VEND).map(([k,[i,c]])=>`<button class="chip" data-k="${esc(k)}" aria-pressed="${FC.vend.elegida(k)}"><span class="ini" style="background:${c};width:20px;height:20px;font-size:9px">${i}</span>${esc(k.split(' ')[0])}</button>`).join('');
+  $('fVend').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;FC.vend.alternar(k);b.setAttribute('aria-pressed',FC.vend.elegida(k));render(false)};
+  chips($('fEstCrm'),EST_CRM.map(([k,c])=>[ESTN[k],c]),{elegida:k=>FC.est.elegida(Object.keys(ESTN).find(x=>ESTN[x]===k)),alternar:k=>FC.est.alternar(Object.keys(ESTN).find(x=>ESTN[x]===k))},true);
 }
 function carteraVisible(){
   const q=F.q.toLowerCase();
