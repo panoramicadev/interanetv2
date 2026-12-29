@@ -16,6 +16,7 @@ import {
 import { CircuitBreaker, executeWithResilience } from './etl-resilience';
 import { createETLLogger } from './production-logger';
 import { imputarSucursalesPorPrefijo } from './utils/sucursal-por-prefijo';
+import { imputarSegmentoPorVendedor } from './utils/segmento-por-vendedor';
 
 const sqlServerConfig: mssql.config = {
   server: process.env.SQL_SERVER_HOST || '',
@@ -673,6 +674,8 @@ export async function executeGDVETL(): Promise<GDVETLResult> {
     // La tabla se reemplazó entera con "REDMAT SPA": cada guía retoma el nombre
     // de su ferretería por el prefijo de su orden de compra.
     await imputarSucursalesPorPrefijo();
+    // Y las de un vendedor con segmento fijo dejan el del cliente (Pablo Rossi).
+    await imputarSegmentoPorVendedor();
 
     // Actualizar log de ejecución
     emitProgress(10, TOTAL_STEPS, 'Finalizando', 'Actualizando log de sincronización...');

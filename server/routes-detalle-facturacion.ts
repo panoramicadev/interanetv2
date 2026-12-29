@@ -36,6 +36,7 @@ import { db } from "./db";
 import { requireRoles } from "./auth";
 import { erp } from "./obras-ventas";
 import { canonicalSegmentName } from "./utils/segment-normalize";
+import { segmentoPorVendedor } from "./utils/segmento-por-vendedor";
 
 const ROLES_PERMITIDOS = ["admin", "reception"];
 const MAX_DIAS_RANGO = 366;
@@ -205,6 +206,7 @@ async function documentosDelErp(tidos: string[], sucursales: string[], montos: s
   // se contaría una vez por sucursal. Por eso OUTER APPLY con TOP 1.
   const r = await req.query(`
     SELECT CAST(ed.IDMAEEDO AS varchar(20)) AS IDMAEEDO, ed.TIDO, ed.NUDO, CONVERT(varchar(10), ed.FEEMDO, 23) AS FECHA, ed.ENDO, en.NOKOEN, fu.NOKOFU,
+           COALESCE(li.KOFULIDO, ed.KOFUDO) AS KOFU,
            ru.NOKORU, ed.SUDO, pe.NETO, pe.BRUTO
     FROM dbo.MAEEDO ed
     ${montos}
@@ -236,7 +238,8 @@ async function documentosDelErp(tidos: string[], sucursales: string[], montos: s
     codigoCliente: texto(f.ENDO),
     cliente: texto(f.NOKOEN),
     vendedor: texto(f.NOKOFU),
-    segmento: nombreSegmento(f.NOKORU),
+    // Mismo segmento fijo por vendedor que aplican los ETL a las tablas de ventas.
+    segmento: nombreSegmento(segmentoPorVendedor(f.KOFU, f.FECHA) ?? f.NOKORU),
     sucursal: codigoSucursal(f.SUDO),
     neto: numero(f.NETO),
     bruto: numero(f.BRUTO),

@@ -10,6 +10,7 @@ import { startHealthMonitor } from "./etl-health-monitor";
 import { runProductionMigrations, ensureOAuthTables, ensureMarketSubUserColumns, ensureTaskCommentsAudioColumns, ensureSucursalPrefijoColumns, ensureSucursalesRedmat, ensureTintometriaTablas, ensureSolicitudesMuestraTablas, ensureMensajesDestacadosTabla, ensureAvisosCorreoTabla, ensureReclamosNumeroTrazabilidad, ensureReclamosVendedorSupervisor, migrateProductImageUrls, uploadLocalImagesToObjectStorage, populateProductFamilyAndColor, populateProductSlugs, bootstrapDatabase, syncMissingFundMovements, fixReclamosProduccionEstado } from "./migrations";
 import { startDailySalesReportScheduler } from "./daily-sales-report";
 import { imputarSucursalesPorPrefijo } from "./utils/sucursal-por-prefijo";
+import { imputarSegmentoPorVendedor } from "./utils/segmento-por-vendedor";
 
 // Evita que una promesa rechazada sin handler tumbe el proceso (Node 20 hace throw por defecto).
 // Se logea con stack para poder diagnosticar y se mantiene el server vivo.
@@ -146,6 +147,8 @@ app.use((req, res, next) => {
     } catch (error: any) {
       console.error('❌ Error al imputar ventas a sus sucursales:', error.message);
     }
+    // Idem con el segmento fijo por vendedor: un despliegue lo aplica sin esperar al ETL.
+    await imputarSegmentoPorVendedor();
     // Idem: el módulo de Remuneraciones lee talana_vinculos en cada carga del
     // cruce. Si la tabla no está, la pantalla abre sin ningún vínculo guardado.
     try {
