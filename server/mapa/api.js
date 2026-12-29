@@ -12,7 +12,9 @@ import { importarFe, importarObras, ubicarTodo } from "./importar.js";
 const SITE = path.join(process.cwd(), "server", "mapa", "site");
 
 const TIPOS = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png" };
-const SEGURIDAD = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", "X-Frame-Options": "SAMEORIGIN" };
+// Referrer-Policy: OpenStreetMap bloquea el fondo del mapa si no sabe qué sitio lo pide. Así hacia afuera
+// va solo la dirección del sitio (sin la página). Con "same-origin" salía "Access blocked".
+const SEGURIDAD = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin", "X-Frame-Options": "SAMEORIGIN" };
 
 const OBRA_CAMPOS = ["proyecto","region_id","comuna","direccion","mandante","constructora","etapa","tipo","cliente_panoramica",
   "cliente_erp","estado_prospeccion","notas","lat","lng","ubicacion_aproximada","activa","presencia","financiamiento","programa","detenida"];
