@@ -20,7 +20,7 @@ export default function Metas() {
   const { toast } = useToast();
   const { isAuthenticated, isLoading, user } = useAuth();
   const [, setLocation] = useLocation();
-  // Solo una cuenta cambia metas; el resto las ve (ver shared/metas-acceso.ts).
+  // Solo las cuentas de Paolo cambian metas; el resto las ve (ver shared/metas-acceso.ts).
   const editaMetas = puedeEditarMetas(user);
   const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
