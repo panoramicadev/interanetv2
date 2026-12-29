@@ -426,7 +426,7 @@ export default function ETLMonitor() {
             Monitoreo y control de procesos de extracción, transformación y carga de datos
           </p>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Sincronización automática: 10:00, 14:00, 18:00 (hora Chile)
+            Ventas, guías y notas de venta: cada hora, de 8:00 a 18:00. Clientes y costos: 10:00, 14:00 y 18:00 (hora Chile)
           </p>
         </div>
         <div className="flex items-center gap-2 mt-4 md:mt-0">
@@ -544,6 +544,14 @@ interface ETLProgress {
   details?: string;
   percentage: number;
 }
+
+// Mismo horario que server/etl-horario.ts
+const ETLS_CADA_HORA = ['ventas_incremental', 'gdv', 'nvv'];
+const horarioAutomatico = (etlName: string) => {
+  if (ETLS_CADA_HORA.includes(etlName)) return 'Cada hora, de 8:00 a 18:00 (hora Chile)';
+  if (etlName === 'estado_resultados') return 'Sin horario automático';
+  return '10:00, 14:00 y 18:00 (hora Chile)';
+};
 
 // ETL Status Section Component
 function ETLStatusSection({
@@ -998,7 +1006,7 @@ function ETLStatusSection({
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div>
                   <p className="text-xs text-muted-foreground">Horario Automático</p>
-                  <p className="font-semibold text-sm">10:00, 14:00, 18:00</p>
+                  <p className="font-semibold text-sm">{horarioAutomatico(etlName)}</p>
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">Timeout</p>
@@ -1174,7 +1182,7 @@ function ETLStatusSection({
                 </p>
                 <div className="text-xs text-blue-800 dark:text-blue-200 space-y-1">
                   <p>• Timeout: {status.config.timeoutMinutes} minutos</p>
-                  <p>• Horario automático: 10:00, 14:00, 18:00 (hora Chile)</p>
+                  <p>• Horario automático: {horarioAutomatico(etlName)}</p>
                   {status.config.useCustomWatermark && status.config.customWatermark && (
                     <p>• Watermark personalizado activo: {new Date(status.config.customWatermark).toLocaleDateString('es-CL')}</p>
                   )}
@@ -1245,7 +1253,7 @@ function ETLStatusSection({
             <div className="rounded-md border p-3 bg-muted/50">
               <p className="text-sm font-medium">Horario de sincronización automática</p>
               <p className="text-xs text-muted-foreground mt-1">
-                Los 3 ETLs se ejecutan automáticamente a las 10:00, 14:00 y 18:00 (hora Chile). Usa el botón "Sincronizar Todo" para ejecutar manualmente.
+                {horarioAutomatico(etlName)}. Usa el botón "Sincronizar Todo" para ejecutar manualmente.
               </p>
             </div>
           </div>

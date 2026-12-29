@@ -7,7 +7,7 @@
  * queda solo el saldo. Facturas y notas de crédito se quedan.
  *
  * Todo se lee de Random al momento, porque el panel se refresca cada 10 minutos
- * y los espejos no dan ese ritmo: ventas.fact_ventas se carga cada 4 horas, y con
+ * y los espejos no dan ese ritmo: ventas.fact_ventas se carga cada hora, y con
  * él una guía recién facturada desaparecería sin aparecer todavía en facturas.
  *
  *   Notas de venta   → MAEEDO y MAEDDO: lo que falta pasar es CAPRCO2 - CAPREX2
