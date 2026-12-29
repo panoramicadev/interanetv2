@@ -1363,13 +1363,13 @@ export function registerRoutes(app: Express): Server {
           etlWarnings.push(`Última ejecución ETL falló`);
         }
 
-        // Scheduler corre a las 10:00, 14:00 y 18:00 Chile — sin ejecución en
+        // Scheduler corre cada hora de 8:00 a 18:00 Chile — sin ejecución en
         // >26h significa scheduler muerto
         const timeSinceLastETL = Date.now() - new Date(last.start_time).getTime();
         const hoursSince = timeSinceLastETL / (1000 * 60 * 60);
         if (hoursSince > 26) {
           etlHealthy = false;
-          etlWarnings.push(`Última ejecución hace ${Math.round(hoursSince)} horas (esperado: 3 veces al día)`);
+          etlWarnings.push(`Última ejecución hace ${Math.round(hoursSince)} horas (esperado: cada hora de 8:00 a 18:00)`);
         }
       } else {
         etlWarnings.push('No hay historial de ejecuciones ETL');

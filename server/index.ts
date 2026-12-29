@@ -395,10 +395,11 @@ async function initializeBackgroundServices() {
   }
 
   // ═══════════════════════════════════════════════════════════════
-  // ETL Time-Based Scheduler — Runs all ETLs at 10:00, 14:00, 18:00 Chile time
+  // ETL Time-Based Scheduler — ventas, GDV y NVV cada hora de 8:00 a 18:00;
+  // clientes y costos a las 10:00, 14:00 y 18:00 (hora Chile). Ver etl-horario.ts
   // ═══════════════════════════════════════════════════════════════
   try {
-    const SCHEDULE_HOURS = [10, 14, 18]; // Chile time (America/Santiago)
+    const { cargasDeLaHora, cargasDelArranque, proximaCarga } = await import('./etl-horario');
     const SCHEDULER_CHECK_INTERVAL = 60 * 1000; // Check every 1 minute
     let lastScheduledRun = ''; // Track last run to prevent duplicates
 
@@ -410,12 +411,18 @@ async function initializeBackgroundServices() {
       return { hour, minute, key: `${chileTime.toDateString()}-${hour}` };
     };
 
-    const runAllETLs = async (trigger: string) => {
-      log(`📊 [ETL-SCHEDULER] Running all ETLs (${trigger})...`);
+    const runETLs = async (trigger: string, cargas: { documentos: boolean; maestros: boolean }) => {
+      log(`📊 [ETL-SCHEDULER] Running ETLs (${trigger})...`);
+      if (cargas.documentos) await runDocumentos();
+      if (cargas.maestros) await runMaestros();
+      log('✅ [ETL-SCHEDULER] ETLs completed');
+    };
 
+    // Ventas, guías de despacho y notas de venta
+    const runDocumentos = async () => {
       // Ventas Incremental
       try {
-        log('📊 [ETL-SCHEDULER] (1/5) Starting Ventas Incremental...');
+        log('📊 [ETL-SCHEDULER] (1/3) Starting Ventas Incremental...');
         const ventasResult = await executeIncrementalETL();
         if (ventasResult.success) {
           log(`✅ [ETL-SCHEDULER] Ventas: ${ventasResult.recordsProcessed} registros en ${ventasResult.executionTimeMs}ms`);
@@ -429,7 +436,7 @@ async function initializeBackgroundServices() {
       // GDV
       try {
         const { executeGDVETL } = await import('./etl-gdv');
-        log('📊 [ETL-SCHEDULER] (2/5) Starting GDV...');
+        log('📊 [ETL-SCHEDULER] (2/3) Starting GDV...');
         const gdvResult = await executeGDVETL();
         if (gdvResult.success) {
           log(`✅ [ETL-SCHEDULER] GDV: ${gdvResult.recordsProcessed} registros en ${gdvResult.executionTimeMs}ms`);
@@ -442,7 +449,7 @@ async function initializeBackgroundServices() {
 
       // NVV
       try {
-        log('📊 [ETL-SCHEDULER] (3/5) Starting NVV...');
+        log('📊 [ETL-SCHEDULER] (3/3) Starting NVV...');
         const nvvResult = await executeNVVETL();
         if (nvvResult.success) {
           log(`✅ [ETL-SCHEDULER] NVV: ${nvvResult.records_processed} registros en ${nvvResult.execution_time_ms}ms`);
@@ -453,12 +460,16 @@ async function initializeBackgroundServices() {
         console.error('[ETL-SCHEDULER] NVV ETL failed:', error.message);
       }
 
+    };
+
+    // Clientes y costos
+    const runMaestros = async () => {
       // Clientes (maestro MAEEN). Sin esto, un cliente creado en el ERP no
       // aparecía en la intranet hasta que alguien corría el ETL a mano desde
       // Monitor ETL → pestaña Clientes.
       try {
         const { executeClientETL } = await import('./etl-clients');
-        log('📊 [ETL-SCHEDULER] (4/5) Starting Clientes...');
+        log('📊 [ETL-SCHEDULER] (1/2) Starting Clientes...');
         const clientesResult = await executeClientETL();
         if (clientesResult.success) {
           log(`✅ [ETL-SCHEDULER] Clientes: ${clientesResult.recordsProcessed} registros en ${clientesResult.executionTimeMs}ms`);
@@ -476,7 +487,7 @@ async function initializeBackgroundServices() {
       // que el diff llegara siempre vacío (ver persistirPreciosGri).
       try {
         const { executeCostosETL } = await import('./etl-costos');
-        log('📊 [ETL-SCHEDULER] (5/5) Starting Costos...');
+        log('📊 [ETL-SCHEDULER] (2/2) Starting Costos...');
         const costosResult = await executeCostosETL();
         if (costosResult.success) {
           log(`✅ [ETL-SCHEDULER] Costos: ${costosResult.recordsProcessed} SKUs, ${costosResult.newSnapshots} snapshots nuevos en ${costosResult.executionTimeMs}ms`);
@@ -486,8 +497,6 @@ async function initializeBackgroundServices() {
       } catch (error: any) {
         console.error('[ETL-SCHEDULER] Costos ETL failed:', error.message);
       }
-
-      log('✅ [ETL-SCHEDULER] All ETLs completed');
     };
 
     // Time-based scheduler: check every minute if it's time to run
@@ -495,27 +504,27 @@ async function initializeBackgroundServices() {
       const { hour, minute, key } = getChileHourMinute();
 
       // Run if we're at a scheduled hour within the first minute window AND haven't run this slot yet
-      if (SCHEDULE_HOURS.includes(hour) && minute < 2 && lastScheduledRun !== key) {
+      const cargas = cargasDeLaHora(hour);
+      if ((cargas.documentos || cargas.maestros) && minute < 2 && lastScheduledRun !== key) {
         lastScheduledRun = key;
-        runAllETLs(`scheduled ${hour}:00`).catch(err => {
+        runETLs(`scheduled ${hour}:00`, cargas).catch(err => {
           console.error('[ETL-SCHEDULER] Scheduled run failed:', err.message);
         });
       }
     }, SCHEDULER_CHECK_INTERVAL);
 
-    // Run initial ETL sync 30 seconds after startup
+    // Run initial ETL sync 30 seconds after startup (fuera de horario, solo clientes y costos)
     setTimeout(async () => {
       try {
-        await runAllETLs('startup');
+        await runETLs('startup', cargasDelArranque(getChileHourMinute().hour));
       } catch (error: any) {
         console.error('[ETL-SCHEDULER] Initial ETL run failed:', error.message);
       }
     }, 30000);
 
     const { hour: nowHour } = getChileHourMinute();
-    const nextRun = SCHEDULE_HOURS.find(h => h > nowHour) || SCHEDULE_HOURS[0];
-    log(`🔄 ETL scheduler initialized — runs at ${SCHEDULE_HOURS.map(h => `${h}:00`).join(', ')} Chile time`);
-    log(`🔄 Next scheduled run: ${nextRun}:00 Chile time`);
+    log('🔄 ETL scheduler initialized — ventas/GDV/NVV cada hora de 8:00 a 18:00, clientes/costos 10:00, 14:00 y 18:00 (hora Chile)');
+    log(`🔄 Next scheduled run: ${proximaCarga(nowHour)}:00 Chile time`);
   } catch (error: any) {
     console.error('Failed to initialize ETL scheduler:', error.message);
     log('⚠️  ETL scheduler failed to initialize');
