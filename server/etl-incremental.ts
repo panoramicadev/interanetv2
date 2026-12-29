@@ -19,6 +19,7 @@ import {
 import { CircuitBreaker, executeWithResilience } from './etl-resilience';
 import { createETLLogger } from './production-logger';
 import { imputarSucursalesPorPrefijo } from './utils/sucursal-por-prefijo';
+import { imputarSegmentoPorVendedor } from './utils/segmento-por-vendedor';
 
 const sqlServerConfig: mssql.config = {
   server: process.env.SQL_SERVER_HOST || '',
@@ -880,6 +881,8 @@ export async function executeIncrementalETL(etlName: string = 'ventas_incrementa
     // Los documentos recién recargados volvieron a llamarse "REDMAT SPA": cada
     // venta retoma el nombre de su ferretería por el prefijo de su orden de compra.
     await imputarSucursalesPorPrefijo();
+    // Y las de un vendedor con segmento fijo dejan el del cliente (Pablo Rossi).
+    await imputarSegmentoPorVendedor();
 
     // Con los documentos ya cargados, los que solo pueden ser de una obra se
     // cuelgan solos de ella (ver obras-ventas-auto.ts). Si falla no tumba el ETL.

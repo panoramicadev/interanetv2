@@ -18,6 +18,7 @@ import {
 import { CircuitBreaker, executeWithResilience } from './etl-resilience';
 import { createETLLogger } from './production-logger';
 import { imputarSucursalesPorPrefijo } from './utils/sucursal-por-prefijo';
+import { imputarSegmentoPorVendedor } from './utils/segmento-por-vendedor';
 
 // Función para verificar si el ETL de NVV fue cancelado
 async function checkIfCancelled(executionId: string): Promise<boolean> {
@@ -884,6 +885,8 @@ export async function executeNVVETL(): Promise<NVVETLResult> {
     // La tabla se reemplazó entera con "REDMAT SPA": cada nota de venta retoma
     // el nombre de su ferretería por el prefijo de su orden de compra.
     await imputarSucursalesPorPrefijo();
+    // Y las de un vendedor con segmento fijo dejan el del cliente (Pablo Rossi).
+    await imputarSegmentoPorVendedor();
 
     // Con los documentos ya cargados, los que solo pueden ser de una obra se
     // cuelgan solos de ella (ver obras-ventas-auto.ts). Si falla no tumba el ETL.
