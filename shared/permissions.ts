@@ -204,6 +204,14 @@ export const PERMISSIONS: PermissionDef[] = [
     group: "comercial",
   },
 
+  {
+    key: "mapa_obras",
+    label: "Mapa de Mercado",
+    description: "Obras, ferreterías e industrias en el mapa. Solo administradores, supervisores y vendedores",
+    group: "comercial",
+    href: "/mapa-mercado",
+  },
+
   // ── Finanzas ─────────────────────────────────────────────────
   {
     key: "finanzas",
@@ -506,6 +514,35 @@ export const PERMISSIONS: PermissionDef[] = [
   },
 ];
 
+/**
+ * Únicos roles que pueden abrir el Mapa de Mercado (pedido del usuario, dic-2026).
+ * Manda sobre el permiso: marcárselo a otro rol no le da acceso.
+ */
+export const ROLES_MAPA_OBRAS: string[] = ["admin", "supervisor", "salesperson"];
+
+export type SegmentoMapa = "construccion" | "ferreteria" | "industrial";
+
+/** Usuarios que ven en el mapa un segmento distinto al suyo en la intranet. */
+const SEGMENTO_MAPA_POR_EMAIL: Record<string, SegmentoMapa> = {
+  // Pablo Rossi (Panorámica Store) ve Construcción, con sus dos usuarios (dic-2026).
+  "prossi@pintureriadelsur.com": "construccion",
+  "prossi@pinturaspanoramica.cl": "construccion",
+};
+
+/**
+ * Segmento que un supervisor o vendedor ve en el Mapa de Mercado. `null` = su
+ * segmento no tiene mapa (MCT, sin asignar…) y no entra. El admin ve los tres.
+ */
+export function segmentoMapaDe(email?: string | null, assignedSegment?: string | null): SegmentoMapa | null {
+  const propio = SEGMENTO_MAPA_POR_EMAIL[(email ?? "").trim().toLowerCase()];
+  if (propio) return propio;
+  const s = (assignedSegment ?? "").toLowerCase();
+  if (s.includes("construc")) return "construccion";
+  if (s.includes("ferreter")) return "ferreteria";
+  if (s.includes("industri")) return "industrial";
+  return null;
+}
+
 export const ALL_PERMISSION_KEYS: string[] = PERMISSIONS.map((p) => p.key);
 
 const ALL_KEYS_SET = new Set(ALL_PERMISSION_KEYS);
@@ -677,6 +714,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
   // quiere cerrar, se desactiva para el rol en Configuración → Roles y
   // Permisos sin tocar código.
   supervisor: [
+    "mapa_obras",
     "nuevo_cliente",
     "solicitud_muestra",
     "dashboard",
@@ -732,6 +770,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
   // cuelgan la bitácora y la cobranza. El ítem de primer nivel se oculta en
   // client/src/lib/sidebar-permissions.ts (EXTRAS_OCULTOS_POR_ROL).
   salesperson: [
+    "mapa_obras",
     "nuevo_cliente",
     "solicitud_muestra",
     "dashboard",

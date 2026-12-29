@@ -13,3 +13,8 @@ package-lock.json
 server/uploads
 0
 assassa.txt
+
+# Mapa de Mercado: cargas iniciales con datos de clientes (ventas, RUT, contactos).
+# Este repositorio es público: no subirlas. Los datos llegan con el traspaso.
+server/mapa/seed/
+server/mapa/fuentes/

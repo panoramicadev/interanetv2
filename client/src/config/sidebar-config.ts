@@ -219,6 +219,11 @@ const ADMIN_SIDEBAR: SidebarItem[] = [
     label: "Panel de Trabajo",
     icon: CheckCircle2,
   },
+  {
+    href: "/mapa-mercado",
+    label: "Mapa de Mercado",
+    icon: MapPin,
+  },
   // Solicitudes del cotizador público del sitio web. Antes era una pestaña
   // dentro de Market → Pedidos; ahora tiene su propio ítem.
   {
@@ -575,6 +580,11 @@ export const SIDEBAR_CONFIG: Record<string, SidebarItem[]> = {
       href: "/tareas",
       label: "Panel de Trabajo",
       icon: CheckCircle2,
+    },
+    {
+      href: "/mapa-mercado",
+      label: "Mapa de Mercado",
+      icon: MapPin,
       separator: true,
     },
     {

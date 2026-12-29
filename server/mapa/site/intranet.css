@@ -1,0 +1,150 @@
+/* Diseño del mapa cuando se abre DENTRO de la intranet Panorámica (html.intranet, ver el script del <head>).
+   Sigue la guía de la intranet: fondo blanco, naranjo #fd6301, Inter, pestañas con subrayado negro, tarjetas
+   redondeadas de borde gris. En la dirección propia del mapa este archivo no cambia nada. */
+html.intranet{--bg:#fff;--ink:#0f172a;--text:#334155;--muted:#64748b;--card:#fff;--line:#e2e8f0;--hot:#fd6301;--naranjo:#fd6301;--naranjo2:#e35400;
+  --pan:#fd6301;--pan2:#e35400;--panInk:#334155;--activo:#fd6301}
+html.intranet body{font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+html.intranet :is(h1,h2,h3,.num,.crow .tot){font-family:Inter,system-ui,sans-serif;font-weight:700;letter-spacing:-.01em;text-transform:none;color:#1e293b}
+html.intranet :focus-visible{outline:2px solid rgba(253,99,1,.45);outline-offset:1px}
+
+/* Encabezado: ícono naranjo, título y pestañas */
+html.intranet header{background:#fff;color:var(--text);border-bottom:1px solid var(--line);padding:20px 24px 14px;gap:14px 16px}
+html.intranet .marca{gap:12px;margin-right:auto}
+html.intranet .marca img,html.intranet .marcaN{display:none}
+html.intranet .marca::before{content:"";width:28px;height:28px;flex:none;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fd6301' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.500 20.200 4 15 4 10a8 8 0 0 1 16 0'/%3E%3Ccircle cx='12' cy='10' r='3'/%3E%3C/svg%3E") center/28px no-repeat}
+html.intranet header h1{font-size:24px;line-height:1.2}
+html.intranet .segSw{order:1;border:0;background:#f1f5f9;border-radius:16px;padding:4px}
+html.intranet .segSw a{color:#64748b;border-radius:12px;padding:7px 14px;font-weight:500}
+html.intranet .segSw a[aria-current]{background:#fff;color:#fd6301;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+html.intranet .segSw a:not([aria-current]):hover{background:transparent;color:#334155}
+html.intranet .cfgBtn{order:2;background:#fff;color:#334155;border:1px solid var(--line);border-radius:16px;min-height:44px;padding:8px 16px;font-size:14px;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+html.intranet .cfgBtn:hover{background:#fff;border-color:#fed7aa;color:#fd6301}
+html.intranet .cfgBtn [aria-hidden]{color:#fd6301}
+html.intranet .views{order:3;width:100%;background:transparent;border-radius:0;padding:0;gap:6px;border-bottom:1px solid var(--line)}
+html.intranet .views button{color:#0a0a0a;font-size:14px;font-weight:500;border-radius:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:8px 14px}
+html.intranet .views button:hover{color:#fd6301}
+html.intranet .views button[aria-pressed=true]{background:transparent;color:#0a0a0a;font-weight:600;border-bottom-color:#0a0a0a}
+html.intranet .gsearch{order:4}
+html.intranet .kpis{order:5;gap:6px 28px}
+html.intranet .kpi .num,html.intranet .kpi.hot .num{font-size:20px;line-height:1.2;color:#111827}
+html.intranet .kpi span:last-child{color:var(--muted)}
+html.intranet .tabs{order:6;scrollbar-width:none}
+html.intranet .tabs::-webkit-scrollbar{display:none}
+html.intranet .tabs button{background:#fff;color:#475569;border-color:var(--line);font-size:14px;font-weight:500;min-height:36px;padding:5px 14px}
+html.intranet .tabs button:hover{border-color:#fed7aa;color:#fd6301}
+html.intranet .tabs button[aria-pressed=true]{background:#fff7ed;color:#fd6301;border-color:#fed7aa}
+
+/* Campos */
+html.intranet :is(#gq,#q,dialog input,dialog select,dialog textarea,.gest select,.gest input,.gest textarea,.chatIn textarea){border:1px solid var(--line);border-radius:12px;background:#f8fafc;color:#334155;font-size:14px}
+html.intranet :is(#gq,#q){min-height:44px;border-radius:16px;padding:10px 16px}
+html.intranet dialog input[type=checkbox]{accent-color:#fd6301}
+html.intranet :is(#gq,#q,dialog input,dialog select,dialog textarea,.gest select,.gest input,.gest textarea,.chatIn textarea):focus{outline:2px solid rgba(253,99,1,.2);border-color:#fd6301;background:#fff}
+html.intranet ::placeholder{color:#94a3b8}
+html.intranet #gqRes{border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 25px rgba(15,23,42,.12)}
+html.intranet #gqRes button{font-size:14px}
+html.intranet #gqRes button:is(:hover,:focus){background:#fff7ed}
+
+/* Panel lateral */
+html.intranet aside{padding:18px 20px;gap:20px;border-right-color:var(--line)}
+html.intranet .filters{gap:16px}
+html.intranet .label{font:700 11px/1.3 Inter,system-ui,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#64748b;margin:0 0 8px}
+html.intranet .label::before{display:none}
+html.intranet .chip{border-color:var(--line);color:#475569;font-size:13px;font-weight:500;min-height:34px;padding:5px 12px}
+html.intranet .chip:hover{border-color:#fed7aa}
+html.intranet .chip[aria-pressed=true]{border-color:#cbd5e1}
+html.intranet :is(.item,.act,.vrow,.vitem,.crow,.vcard){border-color:rgba(226,232,240,.9);border-radius:16px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+html.intranet .item{padding:12px 14px}
+html.intranet :is(.item,.act,.crow):hover{border-color:#fed7aa}
+html.intranet :is(.item b,.act b,.vrow b,.vcard b,.pop b){color:#1e293b;font-weight:600}
+html.intranet .item b{font-size:14px}
+html.intranet :is(.ini,.pinV){font-family:Inter,system-ui,sans-serif}
+
+/* Botones */
+html.intranet .btn{background:#fd6301;color:#fff;border-radius:16px;font-size:14px;font-weight:600;min-height:40px;padding:8px 16px;box-shadow:0 4px 6px -1px rgba(253,99,1,.2)}
+html.intranet .btn:hover{background:#e35400}
+html.intranet .btn.alt{background:#fff;color:#334155;border:1px solid var(--line);box-shadow:none}
+html.intranet .btn.alt:hover{border-color:#fed7aa;color:#fd6301}
+html.intranet .btnPan{border-radius:16px;font-size:13px;font-weight:600;min-height:36px}
+html.intranet .segs button{font-size:13px;color:#475569}
+html.intranet .segs button[aria-pressed=true]{background:#fff7ed;color:#fd6301;border-color:#fed7aa;font-weight:600}
+
+/* Resumen y cobertura */
+html.intranet .view{padding:20px 24px;background:#fff}
+html.intranet :is(.card,.tile){border:1px solid rgba(226,232,240,.9);border-radius:16px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+html.intranet .card{padding:20px}
+html.intranet .card h2{font-size:16px}
+html.intranet .tile{padding:16px}
+html.intranet .tile .num,html.intranet .tile.hot .num{font-size:22px;color:#111827}
+html.intranet table.t th{background:#f8fafc;color:#64748b;font:600 12px Inter,system-ui,sans-serif;letter-spacing:0;text-transform:none;border-bottom:1px solid var(--line);padding:10px}
+html.intranet table.t td{padding:9px 10px;border-bottom-color:#f1f5f9}
+html.intranet table.t tr:nth-child(even) td{background:#fff}
+html.intranet table.t tr:is([data-ir],[data-com],[data-g]):hover td{background:#fff7ed}
+html.intranet .cob i{background:#fd6301}
+html.intranet .cob s{background:#f1f5f9}
+html.intranet :is(.vkpi div,.cdet,.notas){background:#f8fafc}
+html.intranet .cdet .ob button{color:#fd6301}
+
+/* Mapa: leyenda, ficha y avisos */
+html.intranet .mapLeg{font-family:Inter,system-ui,sans-serif;font-size:12px;border-radius:12px;border:1px solid var(--line);color:#475569;box-shadow:0 4px 12px rgba(15,23,42,.1)}
+html.intranet .leaflet-container{font-family:Inter,system-ui,sans-serif}
+html.intranet .leaflet-popup-content-wrapper{border-radius:16px;box-shadow:0 10px 25px rgba(15,23,42,.18)}
+html.intranet .leaflet-popup-content{font-family:Inter,system-ui,sans-serif;color:#334155}
+html.intranet .leaflet-bar{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+html.intranet .leaflet-bar a{color:#334155}
+html.intranet .pop a{color:#fd6301}
+html.intranet .pop button:not(.btnPan,.btn,.seg button){background:#fff;color:#334155;border:1px solid var(--line);border-radius:12px;padding:6px 12px;font-size:13px;font-weight:600;text-decoration:none}
+html.intranet .pop button:not(.btnPan,.btn,.seg button):hover{border-color:#fed7aa;color:#fd6301}
+/* La ficha larga se desplaza por dentro en vez de cortarse contra el borde del mapa */
+html.intranet .leaflet-popup-content{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#cbd5e1 transparent;overscroll-behavior:contain}
+html.intranet .gest{border-color:var(--line);border-radius:16px;background:#fff;padding:12px}
+html.intranet .gLab{color:#64748b}
+html.intranet .seg button:not(.on){border-color:var(--line);color:#475569}
+html.intranet :is(.dirBox,.msg){background:#f8fafc}
+html.intranet .dirBox{border-left-width:1px;border:1px solid var(--line);border-radius:12px}
+html.intranet .msg.mio{background:#f1f5f9}
+html.intranet :is(.msg.vis,.venta,.vend-pop,.aviso){background:#fff7ed;border-radius:12px}
+html.intranet .venta.perd{background:#fef2f2}
+html.intranet #tip{background:#0a0a0a;border-radius:12px}
+html.intranet #hint{background:#fd6301;color:#fff;font-weight:600}
+html.intranet #toast{background:#0a0a0a;border-left:0;border-radius:16px;font-size:14px}
+
+/* Ventanas */
+html.intranet dialog{border-radius:16px;color:#334155;box-shadow:0 20px 40px rgba(15,23,42,.2)}
+html.intranet dialog h2{font-size:18px}
+html.intranet dialog form{padding:20px}
+html.intranet dialog label{color:#475569}
+html.intranet .cfgH img{display:none}
+html.intranet .cfgItem{background:#fff;border-color:var(--line);border-radius:16px;color:#1e293b;padding:12px 14px}
+html.intranet .cfgItem:hover{background:#fff7ed;border-color:#fed7aa}
+html.intranet .cfgItem b{font-size:14px;font-weight:600}
+html.intranet .cfgItem span{color:#64748b}
+html.intranet #cargaDlg .drop.on{border-color:#fd6301;background:#fff7ed}
+html.intranet #cargaDlg .cRes div{background:#f8fafc;border:1px solid var(--line);border-radius:12px}
+
+@media(max-width:800px){
+  html.intranet header{padding:14px 16px 10px;gap:10px}
+  html.intranet .marca::before{width:24px;height:24px;background-size:24px}
+  html.intranet .marca{flex:1 1 0;min-width:0}
+  html.intranet header h1{font-size:17px}
+  html.intranet .segSw{order:2;width:100%}
+  html.intranet .segSw a{flex:1;text-align:center;padding:7px 6px;font-size:13px}
+  html.intranet .cfgBtn{order:1;max-width:40%;overflow:hidden;text-overflow:ellipsis;min-height:36px;padding:5px 12px;font-size:13px}
+  html.intranet .gsearch{flex:1 1 100%;max-width:none}
+  html.intranet .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%;margin:0}
+  html.intranet .kpi{align-content:start}
+  html.intranet .kpi .num,html.intranet .kpi.hot .num{font-size:16px}
+  html.intranet .kpi span:last-child{font-size:11px;line-height:1.25}
+  html.intranet aside{padding:16px}
+  /* Con la ficha abierta, este control taparía su botón de cerrar */
+  html.intranet .conFicha .leaflet-top{display:none}
+  html.intranet :is(#gq,#q,dialog input,dialog select,dialog textarea,.gest select,.gest input,.gest textarea,.chatIn textarea){font-size:16px}
+}
+
+/* Cliente activo / Panorámica presente: punto naranjo de marca en vez del arcoíris (mapa, leyenda, lista y ficha) */
+html.intranet img[src="ola.png"]{content:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%23fd6301'/%3E%3C/svg%3E")}
+html.intranet .mapLeg .lgCli{width:12px;height:12px;margin:0 4px;background:#fd6301;border:2px solid #fff;box-shadow:0 0 0 1px #c9d1d6}
+html.intranet :is(.mapLeg .lgCli,.pinCli) img{display:none}
+html.intranet .pinCli{width:22px;height:22px;margin:4px;background:#fd6301;border:3px solid #fff;box-shadow:0 1px 5px rgba(15,23,42,.45)}
+/* Con la ficha abierta, la leyenda la taparía */
+html.intranet .conFicha .mapLeg{display:none}
