@@ -613,10 +613,12 @@ export async function bootstrapDatabase(): Promise<void> {
       SELECT 'LP02', 'Lista Mix', true
       WHERE NOT EXISTS (SELECT 1 FROM custom_price_lists WHERE code = 'LP02')
     `);
-    // Migrar items de price_list_mix a custom_price_list_items si no se ha hecho
+    // Migrar items de price_list_mix a custom_price_list_items solo si la Lista Mix está vacía:
+    // price_list_mix quedó antigua y, si se copia siempre, revive productos ya retirados.
     await db.execute(sql`
       INSERT INTO custom_price_list_items (list_code, codigo, precio)
       SELECT 'LP02', codigo, precio FROM price_list_mix
+      WHERE NOT EXISTS (SELECT 1 FROM custom_price_list_items WHERE list_code = 'LP02')
       ON CONFLICT (list_code, codigo) DO NOTHING
     `);
 

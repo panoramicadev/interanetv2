@@ -320,6 +320,11 @@ export default app;
 async function initializeBackgroundServices() {
   log('🚀 Starting background services initialization...');
 
+  // Lista de precios 2027: se activa sola el 1 de enero.
+  import('./services/precios-2027')
+    .then((m) => m.programarPrecios2027())
+    .catch((error: any) => console.error('⚠️ Error al programar los precios 2027:', error.message));
+
   // Mapa de Mercado: prepara sus tablas y lo mantiene al día con el CRM y las ventas.
   import('./mapa/index.js')
     .then((m) => m.iniciarTareasMapa())

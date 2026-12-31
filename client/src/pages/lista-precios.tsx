@@ -103,11 +103,13 @@ export default function ListaPrecios({ vendorView: vendorViewProp = false }: { v
 
   // Vendedor: de las listas personalizadas solo ve Lista Mix. MCT y Panoramica
   // Store son internas y no deben aparecerle como pestaña.
+  // Las listas desactivadas no se muestran a nadie, aunque conservan sus precios.
+  const activePriceLists = customPriceLists.filter(l => l.active !== false);
   const visiblePriceLists = soloLista
     ? []
     : vendorView
-    ? customPriceLists.filter(l => l.code === 'LP02' || /mix/i.test(l.name))
-    : customPriceLists;
+    ? activePriceLists.filter(l => l.code === 'LP02' || /mix/i.test(l.name))
+    : activePriceLists;
 
   // Query para obtener unidades disponibles para filtros
   const { data: availableUnits = [] } = useQuery({

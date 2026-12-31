@@ -174,7 +174,7 @@ export function MultiColorProductCard({
     setSelected((prev) => {
       const next = { ...prev };
       if (next[v.sku]) delete next[v.sku];
-      else next[v.sku] = { color, format, tier: "lista", qty: getFormatQuantityRules(format).minQuantity };
+      else next[v.sku] = { color, format, tier: getAvailableTiers(v)[0]?.key ?? "lista", qty: getFormatQuantityRules(format).minQuantity };
       return next;
     });
   };

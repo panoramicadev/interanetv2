@@ -402,6 +402,7 @@ import { db } from "./db";
 import { LINE_COST_EXPR } from "./costo-linea";
 import { reglaDeVenta } from "@shared/venta-por-unidad";
 import { catalogFormatName } from "@shared/format-utils";
+import { CODIGOS_REPETIDOS_2027, rigenPrecios2027 } from "@shared/precios-2027";
 import { eq, desc, asc, sql, and, gte, lte, lt, ne, inArray, notInArray, or, isNull, isNotNull, ilike, count, not, aliasedTable, getTableColumns, type AnyColumn } from "drizzle-orm";
 import { accentInsensitiveContains } from "./utils/sql-search";
 import { parseScopeEntry, ocPrefixPattern } from "./utils/sucursal-scope";
@@ -15849,6 +15850,10 @@ export class DatabaseStorage implements IStorage {
 
     // Build WHERE conditions
     const conditions = [];
+    // Desde 2027 no se muestran los códigos repetidos de un mismo producto.
+    if (rigenPrecios2027()) {
+      conditions.push(notInArray(priceList.codigo, CODIGOS_REPETIDOS_2027));
+    }
 
     if (filters?.search) {
       const searchTerms = filters.search.toLowerCase().trim().split(/\s+/);
@@ -16114,6 +16119,10 @@ export class DatabaseStorage implements IStorage {
 
     // Build where conditions
     const conditions = [];
+    // Desde 2027 no se muestran los códigos repetidos de un mismo producto.
+    if (rigenPrecios2027()) {
+      conditions.push(notInArray(priceList.codigo, CODIGOS_REPETIDOS_2027));
+    }
 
     if (search) {
       const searchTerm = `%${search}%`;
