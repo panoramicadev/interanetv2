@@ -390,6 +390,9 @@ en **Combinado** y vuelve a Combinado al cambiar de vista. El % grande de la met
 sigue ese interruptor; el combinado solo aplica al mes en curso.
 
 ### Header de módulo (ícono cuadrado + título)
+⚠️ **Excepción: Tomador de Pedidos** (corrección del usuario, dic-2026): los íconos de
+encabezado y de sección van sueltos en `text-[#fd6301]`, sin fondo de color, y el título
+va sin bajada.
 ```
 <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-orange-500 to-orange-600 flex items-center justify-center shadow-lg shadow-orange-500/25">
 ```

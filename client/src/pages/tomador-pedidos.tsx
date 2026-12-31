@@ -21,6 +21,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useAuth } from "@/hooks/useAuth";
 import { pedirEmpresaExterna, useEmpresaExterna } from "@/hooks/use-empresa-externa";
 import CustomColorButton from "@/components/shared/CustomColorButton";
+import { rigenPrecios2027 } from "@shared/precios-2027";
 //import panoramicaLogoPath from "@assets/Diseño sin título (27)_1757959070748.png"; // Commented due to special chars in filename"
 import QuotesList from "@/components/order-taker/quotes-list";
 import OrdersList from "@/components/order-taker/orders-list";
@@ -63,6 +64,9 @@ const editOrderSchema = z.object({
 type EditOrderFormData = z.infer<typeof editOrderSchema>;
 
 // Types for price tiers and cart management
+// Presupuesto por voz escondido a pedido del usuario (dic-2026). Con `true` vuelve el botón.
+const MOSTRAR_PEDIDO_POR_VOZ: boolean = false;
+
 type PriceTier = 'lista' | 'desc10' | 'desc10_5' | 'desc10_5_3' | 'minimo' | 'canalDigital' | 'mix' | 'oferta';
 
 interface PriceTierOption {
@@ -2152,7 +2156,9 @@ export default function TomadorPedidos({ variant = "v1", builderOnly = false, in
 
     // Determine best tier to use (first non-zero price tier)
     const getBestTier = (product: PriceList): PriceTier => {
-      const tierOrder: PriceTier[] = ['lista', 'oferta', 'mix', 'desc10', 'desc10_5', 'desc10_5_3', 'minimo', 'canalDigital'];
+      const tierOrder: PriceTier[] = rigenPrecios2027()
+        ? ['mix', 'lista', 'oferta', 'desc10', 'desc10_5', 'desc10_5_3', 'minimo', 'canalDigital']
+        : ['lista', 'oferta', 'mix', 'desc10', 'desc10_5', 'desc10_5_3', 'minimo', 'canalDigital'];
       const tierFields: Record<PriceTier, string | number | null | undefined> = {
         lista: product.lista,
         desc10: product.desc10,
@@ -3341,10 +3347,15 @@ export default function TomadorPedidos({ variant = "v1", builderOnly = false, in
     const mixPrice = mixPricesMap.get(product.codigo?.toUpperCase() || "");
     const ofertaPrice = offersPricesMap.get(product.codigo?.toUpperCase() || "");
 
+    // El primero con precio es el que viene elegido por defecto. Desde 2027 es la Lista
+    // Mix; si el producto no está en la Mix, parte en Lista.
+    const mixTier = { key: 'mix' as PriceTier, label: 'Lista Mix', field: mixPrice };
+    const mixPrimero = rigenPrecios2027();
     const tierMappings = [
+      ...(mixPrimero ? [mixTier] : []),
       { key: 'lista' as PriceTier, label: 'Lista', field: listaValue },
       { key: 'oferta' as PriceTier, label: 'Oferta', field: ofertaPrice },
-      { key: 'mix' as PriceTier, label: 'Lista Mix', field: mixPrice },
+      ...(mixPrimero ? [] : [mixTier]),
       { key: 'desc10' as PriceTier, label: '10%', field: product.desc10 },
       { key: 'desc10_5' as PriceTier, label: '10%+5%', field: product.desc10_5 },
       { key: 'desc10_5_3' as PriceTier, label: '10%+5%+3%', field: product.desc10_5_3 },
@@ -3587,6 +3598,9 @@ export default function TomadorPedidos({ variant = "v1", builderOnly = false, in
       ? product.lista
       : (parseFloat(product.desc10?.toString() || '0') > 0 ? String(Math.round(parseFloat(product.desc10!.toString()) / 0.90)) : product.lista);
     const tierOrder: Array<{ key: PriceTier; label: string; field: string | null | undefined }> = [
+      ...(rigenPrecios2027()
+        ? [{ key: 'mix' as PriceTier, label: 'Lista Mix', field: mixPricesMap.get(product.codigo?.toUpperCase() || "")?.toString() }]
+        : []),
       { key: 'lista', label: 'Lista', field: listaVal },
       { key: 'desc10', label: '10%', field: product.desc10 },
       { key: 'desc10_5', label: '10%+5%', field: product.desc10_5 },
@@ -3677,9 +3691,7 @@ export default function TomadorPedidos({ variant = "v1", builderOnly = false, in
       <div style={{ border: "1px solid #eef0f3", borderRadius: 14, background: "#fff", padding: 14 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-            <div style={{ width: 40, height: 40, borderRadius: 10, background: "#fff7ed", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-              <User style={{ width: 20, height: 20, color: ORANGE }} />
-            </div>
+            <User style={{ width: 24, height: 24, color: ORANGE, flexShrink: 0 }} />
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 14, fontWeight: 700, color: "#0f172a" }}>Cliente <span style={{ fontWeight: 600, color: "#94a3b8", fontSize: 12 }}>· opcional</span></div>
               <div style={{ fontSize: 12, color: "#94a3b8", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -3804,9 +3816,14 @@ export default function TomadorPedidos({ variant = "v1", builderOnly = false, in
             );
           })}
         </div>
-        <button onClick={() => setShowCustomProductModal(true)} style={{ width: "100%", marginBottom: 16, padding: "12px", borderRadius: 12, border: `1.5px dashed ${ORANGE}`, background: "#fff7ed", color: ORANGE, fontFamily: FONT, fontSize: 13, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
-          <Plus style={{ width: 16, height: 16 }} /> Agregar Producto Personalizado
-        </button>
+        <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+          <button onClick={() => setShowCustomProductModal(true)} style={{ flex: 1, minWidth: 0, padding: "12px", borderRadius: 12, border: `1.5px dashed ${ORANGE}`, background: "#fff7ed", color: ORANGE, fontFamily: FONT, fontSize: 13, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+            <Plus style={{ width: 16, height: 16 }} /> Agregar Producto Personalizado
+          </button>
+          {/* Color a medida: el vendedor lo cotiza dentro del presupuesto, sin
+              mandar al cliente a la tienda. */}
+          <CustomColorButton variant="compact" className="flex-shrink-0" vendedor={vendedorQueCotiza} />
+        </div>
         {renderV2Catalog(filteredCatalog)}
         <button onClick={() => setShowCustomProductModal(true)} style={{ width: "100%", marginTop: 12, padding: "12px", borderRadius: 12, border: "1.5px dashed #cbd5e1", background: "#fff", color: ORANGE, fontFamily: FONT, fontSize: 13, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
           <Plus style={{ width: 16, height: 16 }} /> Agregar Producto Personalizado
@@ -3936,7 +3953,7 @@ export default function TomadorPedidos({ variant = "v1", builderOnly = false, in
     const header = (
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "16px 20px", borderBottom: "1px solid #eef0f3", background: "#fff", flexShrink: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <div style={{ width: 42, height: 42, borderRadius: 11, background: "#fff7ed", display: "flex", alignItems: "center", justifyContent: "center" }}><Calculator style={{ width: 21, height: 21, color: ORANGE }} /></div>
+          <Calculator style={{ width: 26, height: 26, color: ORANGE, flexShrink: 0 }} />
           <div>
             <div style={{ fontSize: 17, fontWeight: 800, color: "#0f172a" }}>Constructor de Presupuesto</div>
             <div style={{ fontSize: 12, color: "#94a3b8" }}>{units} producto(s) en el carrito</div>
@@ -4022,16 +4039,11 @@ export default function TomadorPedidos({ variant = "v1", builderOnly = false, in
       {/* Minimalist Header with Action Buttons */}
       <div className={`flex flex-col md:flex-row md:items-center justify-between gap-4 ${isMobile ? 'px-3 mt-5' : 'px-3 sm:px-4 lg:px-6 mt-8'}`}>
         <div className="flex items-center gap-3">
-          <div className={`${isMobile ? 'h-10 w-10 rounded-xl' : 'h-12 w-12 rounded-xl'} bg-[#fd6301] flex items-center justify-center shadow-md shadow-[#fd6301]/25`}>
-            <Calculator className={`${isMobile ? 'h-5 w-5' : 'h-6 w-6'} text-white`} />
-          </div>
+          <Calculator className={`${isMobile ? 'h-6 w-6' : 'h-7 w-7'} text-[#fd6301] flex-shrink-0`} />
           <div>
             <h1 className={`${isMobile ? 'text-xl' : 'text-2xl'} font-bold text-slate-800 tracking-tight flex items-center gap-2`}>
               Tomador de Pedidos
             </h1>
-            <p className={`text-slate-500 ${isMobile ? 'text-xs' : 'text-sm'} mt-0.5`}>
-              {isV2 ? "Nuevo catálogo: varios colores por producto" : "Presupuestos, cotizaciones y pedidos"}
-            </p>
           </div>
         </div>
 
@@ -4040,20 +4052,19 @@ export default function TomadorPedidos({ variant = "v1", builderOnly = false, in
           isV2 ? (
             // V2: un solo CTA primario + menú de opciones (menos botones)
             <div className="flex items-center gap-2 w-full md:w-auto">
-              {/* Color a medida: el vendedor lo cotiza acá mismo, sin mandar al
-                  cliente a la tienda. Hasta ahora sólo existía en el Market. */}
-              <CustomColorButton variant="compact" className="h-11 flex-shrink-0" vendedor={vendedorQueCotiza} />
-              <Button
-                variant="outline"
-                onClick={() => setShowVoiceOrder(true)}
-                className="h-11 w-11 p-0 md:w-auto md:px-4 flex-shrink-0 border-orange-200 text-orange-700 bg-white hover:bg-orange-50 hover:text-orange-800 shadow-sm rounded-xl flex items-center justify-center gap-2"
-                data-testid="button-voice-order"
-                aria-label="Presupuesto por voz"
-                title="Presupuesto por voz"
-              >
-                <Mic className="w-4 h-4" />
-                <span className="hidden md:inline font-medium">Por voz</span>
-              </Button>
+              {MOSTRAR_PEDIDO_POR_VOZ && (
+                <Button
+                  variant="outline"
+                  onClick={() => setShowVoiceOrder(true)}
+                  className="h-11 w-11 p-0 md:w-auto md:px-4 flex-shrink-0 border-orange-200 text-orange-700 bg-white hover:bg-orange-50 hover:text-orange-800 shadow-sm rounded-xl flex items-center justify-center gap-2"
+                  data-testid="button-voice-order"
+                  aria-label="Presupuesto por voz"
+                  title="Presupuesto por voz"
+                >
+                  <Mic className="w-4 h-4" />
+                  <span className="hidden md:inline font-medium">Por voz</span>
+                </Button>
+              )}
               <Button
                 onClick={handleCreateQuoteForNewClient}
                 className="flex-1 md:flex-none bg-orange-600 hover:bg-orange-700 text-white shadow-sm flex items-center justify-center gap-2 h-11 px-5 md:px-6 font-semibold rounded-xl"
@@ -4112,16 +4123,18 @@ export default function TomadorPedidos({ variant = "v1", builderOnly = false, in
                 </Button>
               </Link>
               <CustomColorButton variant="compact" className="h-10 flex-shrink-0" vendedor={vendedorQueCotiza} />
-              <Button
-                onClick={() => setShowVoiceOrder(true)}
-                variant="outline"
-                className={`border-orange-200 text-orange-700 bg-white hover:bg-orange-50 hover:text-orange-800 shadow-sm flex items-center justify-center gap-2 ${isMobile ? 'h-10 text-xs font-medium rounded-lg px-3' : 'rounded-lg px-5 h-10 font-medium'}`}
-                size="sm"
-                data-testid="button-voice-order"
-              >
-                <Mic className="w-4 h-4" />
-                {isMobile ? "Por Voz" : "Presupuesto por Voz"}
-              </Button>
+              {MOSTRAR_PEDIDO_POR_VOZ && (
+                <Button
+                  onClick={() => setShowVoiceOrder(true)}
+                  variant="outline"
+                  className={`border-orange-200 text-orange-700 bg-white hover:bg-orange-50 hover:text-orange-800 shadow-sm flex items-center justify-center gap-2 ${isMobile ? 'h-10 text-xs font-medium rounded-lg px-3' : 'rounded-lg px-5 h-10 font-medium'}`}
+                  size="sm"
+                  data-testid="button-voice-order"
+                >
+                  <Mic className="w-4 h-4" />
+                  {isMobile ? "Por Voz" : "Presupuesto por Voz"}
+                </Button>
+              )}
               <Button
                 onClick={handleCreateQuoteForNewClient}
                 className={`bg-orange-600 hover:bg-orange-700 text-white shadow-sm flex items-center justify-center gap-2 ${isMobile ? 'h-10 text-xs font-medium rounded-lg px-3' : 'rounded-lg px-5 h-10 font-medium'}`}
@@ -4360,9 +4373,7 @@ export default function TomadorPedidos({ variant = "v1", builderOnly = false, in
               <CardHeader className="pb-4">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="h-10 w-10 rounded-xl bg-[#fd6301] shadow-md shadow-[#fd6301]/25 flex items-center justify-center flex-shrink-0">
-                      <Search className="w-5 h-5 text-white" />
-                    </div>
+                    <Search className="w-6 h-6 text-[#fd6301] flex-shrink-0" />
                     <div className="min-w-0">
                       <CardTitle className="text-lg">{isV2 ? "Empezar desde un cliente" : "Buscar Cliente"}</CardTitle>
                       <CardDescription className="text-sm">
@@ -4425,9 +4436,7 @@ export default function TomadorPedidos({ variant = "v1", builderOnly = false, in
                             className="rounded-xl border border-gray-100 bg-white hover:border-orange-200 hover:shadow-md transition-all duration-200 p-4"
                           >
                             <div className="flex items-center gap-4">
-                              <div className="w-11 h-11 bg-[#fd6301] shadow-md shadow-[#fd6301]/25 rounded-xl flex items-center justify-center flex-shrink-0">
-                                <User className="w-5 h-5 text-white" />
-                              </div>
+                              <User className="w-6 h-6 text-[#fd6301] flex-shrink-0" />
 
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-3">
@@ -4492,9 +4501,7 @@ export default function TomadorPedidos({ variant = "v1", builderOnly = false, in
           <div>
             <div className="flex items-center justify-between gap-3 mb-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="h-10 w-10 rounded-xl bg-[#fd6301] shadow-md shadow-[#fd6301]/25 flex items-center justify-center flex-shrink-0">
-                  <FileText className="h-5 w-5 text-white" />
-                </div>
+                <FileText className="h-6 w-6 text-[#fd6301] flex-shrink-0" />
                 <div className="min-w-0">
                   <h2 className="text-lg font-bold text-gray-900">Cotizaciones Recientes</h2>
                   <p className="text-sm text-gray-500 truncate">Historial de cotizaciones creadas en el sistema</p>
@@ -4512,9 +4519,7 @@ export default function TomadorPedidos({ variant = "v1", builderOnly = false, in
           {/* Pedidos de Clientes (eCommerce + Catálogo) */}
           <div>
             <div className="flex items-center gap-3 mb-5">
-              <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-blue-100 to-indigo-50 flex items-center justify-center">
-                <ShoppingCart className="h-5 w-5 text-blue-600" />
-              </div>
+              <ShoppingCart className="h-6 w-6 text-[#fd6301] flex-shrink-0" />
               <div>
                 <h2 className="text-lg font-bold text-gray-900">Pedidos de Clientes</h2>
                 <p className="text-sm text-gray-500">Pedidos realizados desde eCommerce y catálogos de vendedores</p>

@@ -9671,8 +9671,8 @@ export function registerRoutes(app: Express): Server {
                  mix.precio AS mix_precio,
                  offers.precio AS offer_precio
           FROM price_list pl
-          LEFT JOIN price_list_mix mix
-            ON UPPER(mix.codigo) = UPPER(pl.codigo)
+          LEFT JOIN custom_price_list_items mix
+            ON mix.list_code = 'LP02' AND UPPER(mix.codigo) = UPPER(pl.codigo)
           LEFT JOIN price_list_offers offers
             ON UPPER(offers.codigo) = UPPER(pl.codigo) AND (offers.paused IS NULL OR offers.paused = false) AND ${offerAudienceClause}
           WHERE UPPER(pl.codigo) IN (${skuList})
@@ -20094,16 +20094,19 @@ export function registerRoutes(app: Express): Server {
         const s = (search as string).replace(/'/g, "''");
         whereClause = `WHERE (m.codigo ILIKE '%${s}%' OR pl.producto ILIKE '%${s}%')`;
       }
-      
+
+      // La Lista Mix vigente es LP02, la misma que se edita en Lista de Precios.
+      const mixItems = `(SELECT id, codigo, precio, created_at, updated_at FROM custom_price_list_items WHERE list_code = 'LP02')`;
+
       const countResult = await db.execute(sql.raw(
-        `SELECT count(*) FROM price_list_mix m LEFT JOIN price_list pl ON UPPER(m.codigo) = UPPER(pl.codigo) ${whereClause}`
+        `SELECT count(*) FROM ${mixItems} m LEFT JOIN price_list pl ON UPPER(m.codigo) = UPPER(pl.codigo) ${whereClause}`
       ));
       const totalCount = Number((countResult.rows[0] as any)?.count) || 0;
       
       const items = await db.execute(sql.raw(
         `SELECT m.id, m.codigo, m.precio, m.created_at, m.updated_at,
                 pl.producto, pl.unidad, pl.costo_produccion as "costoProduccion"
-         FROM price_list_mix m 
+         FROM ${mixItems} m 
          LEFT JOIN price_list pl ON UPPER(m.codigo) = UPPER(pl.codigo)
          ${whereClause}
          ORDER BY pl.producto NULLS LAST, m.codigo
